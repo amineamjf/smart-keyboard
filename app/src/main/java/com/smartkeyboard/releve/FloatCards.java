@@ -33,6 +33,9 @@ final class FloatCards {
     private static final boolean[] SHOWN = new boolean[4];
     private static boolean suspended = false;
     private static String tOld = "", tNew = "", tExp = "", tNum = "";
+    /** Compteur du tableau saute par l'application d'origine: la fenetre du numero pulse en orange. */
+    private static boolean numAlert = false;
+    private static android.animation.ValueAnimator glow;
     private static int flagOld = 0;
     private static boolean sus = false;
     /** Echelle choisie au pincement (0,6 a 2,2), commune aux trois fenetres. */
@@ -203,11 +206,12 @@ final class FloatCards {
     }
 
     /** Numero du compteur affiche (vide = rien a afficher). */
-    static void updateNum(String text) {
+    static void updateNum(String text, boolean alert) {
         String t = text == null ? "" : text;
-        if (t.equals(tNum)) return;
+        if (t.equals(tNum) && alert == numAlert) return;
         boolean toggled = t.isEmpty() != tNum.isEmpty();
         tNum = t;
+        numAlert = alert;
         if (toggled) refresh();
         else UI.post(FloatCards::paint);
     }
@@ -353,6 +357,10 @@ final class FloatCards {
                             }
                             case MotionEvent.ACTION_UP:
                             case MotionEvent.ACTION_CANCEL:
+                                if (i == NUM && numAlert && e.getActionMasked() == MotionEvent.ACTION_UP
+                                        && Math.abs(e.getRawX() - rx) < 12 * d && Math.abs(e.getRawY() - ry) < 12 * d) {
+                                    KeyboardService.tapAlert();
+                                }
                                 prefs(s).edit().putInt("fc_x" + i, lp.x).putInt("fc_y" + i, lp.y).apply();
                                 return true;
                             default:
@@ -380,6 +388,46 @@ final class FloatCards {
         }
         VIEW[i] = null;
         SHOWN[i] = false;
+        if (i == NUM && glow != null) {
+            glow.cancel();
+            glow = null;
+        }
+    }
+
+    /** Pulsation orange de la fenetre du numero tant que l'alerte dure (meme effet que dans le bandeau). */
+    private static void glowNum() {
+        try {
+            final View v = VIEW[NUM];
+            if (!numAlert || v == null || !SHOWN[NUM]) {
+                if (glow != null) {
+                    glow.cancel();
+                    glow = null;
+                }
+                return;
+            }
+            if (glow != null) return;
+            final float dn = v.getResources().getDisplayMetrics().density;
+            final android.animation.ArgbEvaluator ev = new android.animation.ArgbEvaluator();
+            glow = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            glow.setDuration(1300);
+            glow.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            glow.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            glow.addUpdateListener(a -> {
+                try {
+                    View w = VIEW[NUM];
+                    if (w == null) return;
+                    float x = (Float) a.getAnimatedValue();
+                    GradientDrawable g = new GradientDrawable();
+                    g.setColor((Integer) ev.evaluate(x, 0xFFFFD2A1, 0xFFFF9E3D));
+                    g.setCornerRadius(dn * 12);
+                    g.setStroke((int) (2 * dn), (Integer) ev.evaluate(x, 0x66FFB066, 0xFFFFE6C8));
+                    w.setBackground(g);
+                } catch (Throwable ignored) {
+                }
+            });
+            glow.start();
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void paint() {
@@ -388,7 +436,10 @@ final class FloatCards {
                 if (VIEW[i] == null || !SHOWN[i]) continue;
                 String t = i == OLD ? tOld : (i == NEW ? tNew : (i == EXP ? tExp : tNum));
                 int bg, tx;
-                if (i == NUM) {
+                if (i == NUM && numAlert) {
+                    bg = 0xFFFFD2A1;
+                    tx = 0xFF4A2200;
+                } else if (i == NUM) {
                     bg = 0xFF263445;
                     tx = 0xFFFFFFFF;
                 } else if (i == EXP) {
@@ -421,7 +472,9 @@ final class FloatCards {
                 LAB[i].setTextColor(tx);
                 VAL[i].setTextColor(tx);
                 VAL[i].setText(t.isEmpty() ? "-" : t);
+                if (i == NUM) LAB[i].setText(numAlert ? "\u26A0" : "#");
             }
+            glowNum();
         } catch (Throwable ignored) {
         }
     }

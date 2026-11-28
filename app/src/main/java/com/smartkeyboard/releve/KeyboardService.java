@@ -658,7 +658,7 @@ public class KeyboardService extends InputMethodService {
             boolean cam = !alert && camHint;
             tNumL.setTextSize(alert || flash ? 11 : 9);
             boolean numFloats = FloatCards.covers(FloatCards.NUM) && dNote.isEmpty();
-            cNum.setVisibility((showNum && !numFloats) || alert || flash ? View.VISIBLE : View.GONE);
+            cNum.setVisibility((showNum && !numFloats) || (alert && !FloatCards.covers(FloatCards.NUM)) || flash ? View.VISIBLE : View.GONE);
             if (cCam != null) {
                 boolean was = cCam.getVisibility() == View.VISIBLE;
                 cCam.setVisibility(cam ? View.VISIBLE : View.GONE);
@@ -715,7 +715,7 @@ public class KeyboardService extends InputMethodService {
             tNewV.setText(dNew.isEmpty() ? "-" : dNew);
             fitSide(tNewV, dNew.isEmpty() ? "-" : dNew, newW);
             FloatCards.update(dOld, dNew, oldFlag, dSus);
-            FloatCards.updateNum(dNum);
+            FloatCards.updateNum(alert && !flash ? dAlert : dNum, alert && !flash);
         } catch (Throwable t) {
             // l'affichage ne doit jamais faire planter le clavier
         }
@@ -751,6 +751,14 @@ public class KeyboardService extends InputMethodService {
         if (glowAnim != null) {
             glowAnim.cancel();
             glowAnim = null;
+        }
+    }
+
+    /** Toucher la fenetre flottante du numero pendant une alerte = aller au compteur saute (comme le bandeau). */
+    static void tapAlert() {
+        try {
+            if (instance != null) instance.gotoAlertMeter();
+        } catch (Throwable ignored) {
         }
     }
 
