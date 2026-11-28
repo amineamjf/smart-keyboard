@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     private LinearLayout svcCard;
     private android.widget.ProgressBar heroBar;
     private TextView accVal, kbVal, tabVal, autoLine, logSub, logVal;
-    private TextView modeVal, photoVal, jumpVal, dropVal, ceilVal;
+    private TextView modeVal, photoVal, jumpVal, dropVal, ceilVal, numVal;
     private LinearLayout advBox;
 
     private int dp(int v) {
@@ -398,6 +398,14 @@ public class MainActivity extends Activity {
         c4.addView(row("\u2197", "Seuil fixe (facultatif)", subText("auto = seuil propre \u00E0 chaque compteur"), jumpVal, () -> askLimit(true)));
         ceilVal = valueChip("", this::askCeiling);
         c4.addView(row("\u26D4", "Plafond d'arr\u00EAt", subText("Au-del\u00E0 l'automatisation s'arr\u00EAte; en dessous, tout est envoy\u00E9 et signal\u00E9 dans le tableau"), ceilVal, this::askCeiling));
+        numVal = valueChip("", () -> {
+            FloatCards.setNumOn(this, !FloatCards.numOn(this));
+            refresh();
+        });
+        c4.addView(row("#", "Num\u00E9ro de compteur flottant", subText("Fen\u00EAtre d\u00E9pla\u00E7able, comme Ancien/Nouveau (fen\u00EAtres \u00E0 activer dans le clavier)"), numVal, () -> {
+            FloatCards.setNumOn(this, !FloatCards.numOn(this));
+            refresh();
+        }));
         c4.addView(row("\u2198", "Baisse maximale", subText("Au-del\u00E0: \u00E0 valider \u00E0 la main"), dropVal, () -> askLimit(false)));
         c4.addView(row("\uD83D\uDCF7", "Si photo demand\u00E9e", subText("Toucher pour changer"), photoVal, () -> {
             ScanService.photoMode = (ScanService.photoMode + 1) % 3;
@@ -934,6 +942,7 @@ public class MainActivity extends Activity {
         photoVal.setText(pm[ScanService.photoMode]);
         jumpVal.setText(ScanService.maxJump > 0 ? "+" + ScanService.maxJump + " m\u00B3" : "auto");
         dropVal.setText("\u2212" + ScanService.maxDrop + " m\u00B3");
+        numVal.setText(FloatCards.numOn(this) ? "Oui" : "Non");
         ceilVal.setText(ScanService.ceiling > 0 ? "+" + ScanService.ceiling + " m\u00B3" : "aucun");
 
         int[] c = Meters.counts();

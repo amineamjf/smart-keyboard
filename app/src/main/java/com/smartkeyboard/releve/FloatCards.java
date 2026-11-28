@@ -21,18 +21,18 @@ import android.widget.TextView;
  * Tout est protege: en cas d'erreur la fenetre n'apparait simplement pas (le bandeau reste comme avant).
  */
 final class FloatCards {
-    static final int OLD = 0, NEW = 1, EXP = 2;
+    static final int OLD = 0, NEW = 1, EXP = 2, NUM = 3;
     /** 1 = ancien seul, 2 = nouveau seul, 3 = les deux. */
     private static final String K_ON = "fc_on", K_MODE = "fc_mode";
 
     private static final Handler UI = new Handler(Looper.getMainLooper());
-    private static final View[] VIEW = new View[3];
-    private static final TextView[] VAL = new TextView[3];
-    private static final TextView[] LAB = new TextView[3];
-    private static final WindowManager.LayoutParams[] LP = new WindowManager.LayoutParams[3];
-    private static final boolean[] SHOWN = new boolean[3];
+    private static final View[] VIEW = new View[4];
+    private static final TextView[] VAL = new TextView[4];
+    private static final TextView[] LAB = new TextView[4];
+    private static final WindowManager.LayoutParams[] LP = new WindowManager.LayoutParams[4];
+    private static final boolean[] SHOWN = new boolean[4];
     private static boolean suspended = false;
-    private static String tOld = "", tNew = "", tExp = "";
+    private static String tOld = "", tNew = "", tExp = "", tNum = "";
     private static int flagOld = 0;
     private static boolean sus = false;
     /** Echelle choisie au pincement (0,6 a 2,2), commune aux trois fenetres. */
@@ -54,7 +54,7 @@ final class FloatCards {
     private static void applyScale(Context c) {
         float sc = scaleOf(c);
         float d = c.getResources().getDisplayMetrics().density;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             if (VIEW[i] == null) continue;
             LAB[i].setTextSize(9 * sc);
             VAL[i].setTextSize(20 * sc);
@@ -96,10 +96,10 @@ final class FloatCards {
     static void reset() {
         try {
             ScanService s = ScanService.instance;
-            for (int i = 0; i < 3; i++) if (s != null && SHOWN[i]) remove(s, i);
+            for (int i = 0; i < 4; i++) if (s != null && SHOWN[i]) remove(s, i);
         } catch (Throwable ignored) {
         }
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             SHOWN[i] = false;
             VIEW[i] = null;
         }
@@ -185,6 +185,33 @@ final class FloatCards {
         else UI.post(FloatCards::paint);
     }
 
+    /** Option "numero de compteur flottant" (reglage de la page d'accueil), desactivee par defaut. */
+    static boolean numOn(Context c) {
+        try {
+            return prefs(c).getBoolean("fc_num", false);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    static void setNumOn(Context c, boolean on) {
+        try {
+            prefs(c).edit().putBoolean("fc_num", on).apply();
+        } catch (Throwable ignored) {
+        }
+        refresh();
+    }
+
+    /** Numero du compteur affiche (vide = rien a afficher). */
+    static void updateNum(String text) {
+        String t = text == null ? "" : text;
+        if (t.equals(tNum)) return;
+        boolean toggled = t.isEmpty() != tNum.isEmpty();
+        tNum = t;
+        if (toggled) refresh();
+        else UI.post(FloatCards::paint);
+    }
+
     static void update(String old, String nw, int oldFlag, boolean suspect) {
         String o = old == null ? "" : old;
         String n = nw == null ? "" : nw;
@@ -204,8 +231,9 @@ final class FloatCards {
                 ScanService s = ScanService.instance;
                 boolean want = s != null && isOn(s) && !suspended;
                 int m = s == null ? 3 : mode(s);
-                for (int i = 0; i < 3; i++) {
-                    boolean w = want && (m & (1 << i)) != 0 && (i != EXP || !tExp.isEmpty());
+                for (int i = 0; i < 4; i++) {
+                    boolean w = want && (i == NUM ? (numOn(s) && !tNum.isEmpty())
+                            : ((m & (1 << i)) != 0 && (i != EXP || !tExp.isEmpty())));
                     if (w && !SHOWN[i]) add(s, i);
                     else if (!w && SHOWN[i]) remove(s, i);
                 }
@@ -236,7 +264,7 @@ final class FloatCards {
             lab.setLetterSpacing(0.06f);
             lab.setGravity(Gravity.CENTER);
             lab.setIncludeFontPadding(false);
-            lab.setText(i == OLD ? "A" : (i == NEW ? "N" : "E"));
+            lab.setText(i == OLD ? "A" : (i == NEW ? "N" : (i == EXP ? "E" : "#")));
             lab.setPadding((int) (5 * d), (int) (1 * d), (int) (5 * d), (int) (1 * d));
             TextView val = new TextView(s);
             val.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
@@ -262,8 +290,8 @@ final class FloatCards {
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.START;
             SharedPreferences p = prefs(s);
-            lp.x = p.getInt("fc_x" + i, (int) ((8 + i * 92) * d));
-            lp.y = p.getInt("fc_y" + i, (int) (70 * d));
+            lp.x = p.getInt("fc_x" + i, (int) ((i == NUM ? 8 : 8 + i * 92) * d));
+            lp.y = p.getInt("fc_y" + i, (int) ((i == NUM ? 125 : 70) * d));
             lp.x = Math.max(0, Math.min(lp.x, dm.widthPixels - (int) (60 * d)));
             lp.y = Math.max(0, Math.min(lp.y, dm.heightPixels - (int) (60 * d)));
             LP[i] = lp;
@@ -356,11 +384,14 @@ final class FloatCards {
 
     private static void paint() {
         try {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 4; i++) {
                 if (VIEW[i] == null || !SHOWN[i]) continue;
-                String t = i == OLD ? tOld : (i == NEW ? tNew : tExp);
+                String t = i == OLD ? tOld : (i == NEW ? tNew : (i == EXP ? tExp : tNum));
                 int bg, tx;
-                if (i == EXP) {
+                if (i == NUM) {
+                    bg = 0xFF263445;
+                    tx = 0xFFFFFFFF;
+                } else if (i == EXP) {
                     bg = 0xFFE6E9EC;
                     tx = 0xFF5B6770;
                 } else if (i == OLD && flagOld == 2) {

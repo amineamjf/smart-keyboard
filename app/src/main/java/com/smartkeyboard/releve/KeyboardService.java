@@ -657,7 +657,8 @@ public class KeyboardService extends InputMethodService {
             if (!alert || flash) stopGlow();
             boolean cam = !alert && camHint;
             tNumL.setTextSize(alert || flash ? 11 : 9);
-            cNum.setVisibility(showNum || alert || flash ? View.VISIBLE : View.GONE);
+            boolean numFloats = FloatCards.covers(FloatCards.NUM) && dNote.isEmpty();
+            cNum.setVisibility((showNum && !numFloats) || alert || flash ? View.VISIBLE : View.GONE);
             if (cCam != null) {
                 boolean was = cCam.getVisibility() == View.VISIBLE;
                 cCam.setVisibility(cam ? View.VISIBLE : View.GONE);
@@ -714,6 +715,7 @@ public class KeyboardService extends InputMethodService {
             tNewV.setText(dNew.isEmpty() ? "-" : dNew);
             fitSide(tNewV, dNew.isEmpty() ? "-" : dNew, newW);
             FloatCards.update(dOld, dNew, oldFlag, dSus);
+            FloatCards.updateNum(dNum);
         } catch (Throwable t) {
             // l'affichage ne doit jamais faire planter le clavier
         }
