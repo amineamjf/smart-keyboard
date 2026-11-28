@@ -439,8 +439,8 @@ public class ScanService extends AccessibilityService {
         gotoDirectTried = false;
         gotoStartT = SystemClock.uptimeMillis();
         // dans Cloturee(s) (des milliers de cartes) un suffixe court donne plusieurs cartes: on cherche le numero complet
-        gotoQuery = gotoClosed ? key : suffixFor(key);
-        log("ALLER AU COMPTEUR " + key + " (recherche: " + gotoQuery + ")");
+        gotoQuery = queryFor(key);
+        log("ALLER AU COMPTEUR " + key + " (recherche: " + (gotoQuery.equals(key) ? "numero complet" : "contrat " + gotoQuery) + ")");
         if (!gotoClosed && trySwipe(key)) return;
         goSearch();
     }
@@ -503,6 +503,7 @@ public class ScanService extends AccessibilityService {
         gotoMeter(key);
     }
 
+    private String delLog = "";
     private boolean delSeen = false;
     private int delGone = 0;
     private long delT0 = 0;
@@ -525,8 +526,8 @@ public class ScanService extends AccessibilityService {
             try {
                 if (!lastView || lastSentKey == null || lastSentKey.isEmpty()) return;
                 long now = SystemClock.uptimeMillis();
-                if (now - delT0 > 180000) {
-                    log("SUPPR: surveillance arretee (3 min)");
+                if (now - delT0 > 600000) {
+                    log("SUPPR: surveillance arretee (10 min)");
                     return;
                 }
                 if (!autoRunning && !busy && gotoKey == null && syncPhase == 0 && todoPhase == 0) {
@@ -541,6 +542,11 @@ public class ScanService extends AccessibilityService {
                             CharSequence q = box.getText();
                             boolean filtered = q != null && q.toString().trim().length() > 0;
                             boolean card = findMeterCard(root, lastSentKey, 0) != null;
+                            String st = (card ? "carte" : "sans carte") + (filtered ? "/filtre" : "/non filtre");
+                            if (!st.equals(delLog)) {
+                                delLog = st;
+                                log("SUPPR: etat " + st + " (vu=" + delSeen + ")");
+                            }
                             if (card) {
                                 delSeen = true;
                                 delGone = 0;
@@ -570,6 +576,7 @@ public class ScanService extends AccessibilityService {
 
     private void startDelWatch() {
         delSeen = true;   // la carte vient d'etre vue a l'ecran
+        delLog = "";
         delGone = 0;
         delT0 = SystemClock.uptimeMillis();
         handler.removeCallbacks(delWatch);
@@ -598,6 +605,19 @@ public class ScanService extends AccessibilityService {
     public static final java.util.HashMap<String, String> APP_NEXT = new java.util.HashMap<>();
     private int orderDirty = 0;
 
+    /** Recherche directe: numero de contrat complet s'il existe (toujours juste), sinon numero de compteur complet. */
+    private String queryFor(String key) {
+        try {
+            Meters.Row r = Meters.find(key);
+            if (r != null && r.contrat != null) {
+                String c = r.contrat.trim();
+                if (c.length() >= 4 && c.matches("\\d+")) return c;
+            }
+        } catch (Throwable ignored) {
+        }
+        return key;
+    }
+
     /** Plus court suffixe (5 chiffres minimum) qui distingue ce compteur parmi ceux des tournees actives. */
     private String suffixFor(String key) {
         try {
@@ -619,11 +639,11 @@ public class ScanService extends AccessibilityService {
         return key;
     }
 
-    /** Nombre de glissades (1 a 4) pour aller de `cur` a `key` selon l'ordre appris, 0 si inconnu.
+    /** Nombre de glissades (1 a 10) pour aller de `cur` a `key` selon l'ordre appris, 0 si inconnu.
      *  Mesure: une glissade = 0,92 s, la recherche = environ 4,4 s: au-dela de 4, la recherche est plus rapide. */
     private int hopsTo(String cur, String key) {
         String x = cur;
-        for (int i = 1; i <= 4; i++) {
+        for (int i = 1; i <= 10; i++) {
             x = APP_NEXT.get(x);
             if (x == null) return 0;
             if (x.equals(key)) return i;
@@ -916,14 +936,14 @@ public class ScanService extends AccessibilityService {
                     handler.postDelayed(gotoStep, POLL);
                     return;
                 }
-                if (!gotoQuery.equals(gotoKey) && now - gotoT > 1500 && inApp) {
-                    // le suffixe ne donne rien: on retape le numero complet
+                if (!gotoQuery.equals(gotoKey) && now - gotoT > 2000 && inApp) {
+                    // le contrat ne donne rien: on retape le numero de compteur complet
                     AccessibilityNodeInfo box2 = findId(root, "searchInput", 0);
                     if (box2 != null && k != null) {
                         Bundle a2 = new Bundle();
                         a2.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "");
                         box2.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a2);
-                        if (k.typeText(gotoKey)) log("ALLER: suffixe sans resultat, numero complet");
+                        if (k.typeText(gotoKey)) log("ALLER: contrat sans resultat, numero de compteur complet");
                         gotoQuery = gotoKey;
                         gotoT = now;
                     }
