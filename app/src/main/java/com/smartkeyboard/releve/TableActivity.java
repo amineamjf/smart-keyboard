@@ -373,7 +373,26 @@ public class TableActivity extends Activity {
     }
 
     /** Une carte ne doit jamais faire planter l'ecran: en cas d'erreur on affiche une carte simple avec la cause. */
-    /** Ouvre Google Maps sur le compteur: GPS si connu, sinon recherche par adresse. */
+    /**
+     * Point GPS fiable pour la carte, ou null. Une adresse seule n'est plus envoyee a Google Maps (elle tombait sur
+     * Casablanca ou d'autres villes). Les coordonnees hors du Maroc sont ecartees; latitude/longitude inversees corrigees.
+     */
+    private static String[] mapPoint(String[] g) {
+        if (g == null) return null;
+        try {
+            double a = Double.parseDouble(g[0]), b = Double.parseDouble(g[1]);
+            if (inMorocco(a, b)) return g;
+            if (inMorocco(b, a)) return new String[]{g[1], g[0]};
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static boolean inMorocco(double lat, double lon) {
+        return lat >= 20.5 && lat <= 36.1 && lon >= -17.5 && lon <= -0.9;
+    }
+
+    /** Ouvre Google Maps sur le compteur (coordonnees GPS verifiees uniquement). */
     private void openMaps(String[] ll, String address, String label) {
         try {
             String q = ll != null ? ll[0] + "," + ll[1] : address;
@@ -492,9 +511,9 @@ public class TableActivity extends Activity {
         }
         {
             // bouton localisation: une touche ouvre Google Maps (coordonnees GPS du fichier, sinon l'adresse)
-            final String[] ll = Meters.gpsOf(r);
-            final String adr = Meters.addressOf(r);
-            if (ll != null || !adr.isEmpty()) {
+            final String[] ll = mapPoint(Meters.gpsOf(r));
+            final String adr = "";
+            if (ll != null) {
                 final String nmq = nm.isEmpty() ? noZeros(r.compteur) : nm;
                 IconView pin = new IconView(this, IconView.PIN, 0xFF1565D8);
                 pin.setPadding(dp(6), dp(6), dp(6), dp(6));
