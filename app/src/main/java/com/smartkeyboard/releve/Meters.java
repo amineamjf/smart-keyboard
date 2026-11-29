@@ -944,6 +944,16 @@ public final class Meters {
 
     /** Coordonnees GPS {latitude, longitude} lues dans la colonne GPS du fichier, ou null. */
     public static String[] gpsOf(Row r) {
+        try {
+            String[] o = r == null ? null : GpsTrack.override(r.key);
+            if (o != null) return o;
+        } catch (Throwable ignored) {
+        }
+        return gpsOfTable(r);
+    }
+
+    /** Point GPS du fichier importe, sans les points releves sur le terrain. */
+    public static String[] gpsOfTable(Row r) {
         String g = colValue(r, "GPS*", "COORD*", "POSITION*");
         if (g.isEmpty()) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern

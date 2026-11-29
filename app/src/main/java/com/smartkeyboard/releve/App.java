@@ -19,6 +19,10 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        try {
+            GpsTrack.load(this);
+        } catch (Throwable ignored) {
+        }
         final Thread.UncaughtExceptionHandler old = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             try {

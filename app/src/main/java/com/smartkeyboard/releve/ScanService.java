@@ -554,6 +554,8 @@ public class ScanService extends AccessibilityService {
                                 delGone++;
                                 if (delGone >= 2) {
                                     log("SUPPR: carte " + lastSentKey + " disparue de Cloturee(s), reouverture pour correction");
+                String gc = GpsTrack.cancel(ScanService.this, lastSentKey);
+                if (gc != null) log(gc);
                                     delSeen = false;
                                     delGone = 0;
                                     toggleLast();
@@ -1410,9 +1412,13 @@ public class ScanService extends AccessibilityService {
             }
             if (!r.extra) {
                 r.status = Meters.SENT;
+                String gpsMsg = GpsTrack.onSent(this, r);
+                if (gpsMsg != null) log(gpsMsg);
                 r.note = (r.warn.isEmpty() ? "" : "\u26A0 " + r.warn + " | ") + "saisi: " + subValue
                         + (prevIdx.isEmpty() || sameNumber(prevIdx, subValue) ? ""
                         : " (corrige, etait " + prevIdx + ")");
+                if (gpsMsg != null && gpsMsg.startsWith("GPS: point ") && !gpsMsg.contains("existant") && !gpsMsg.contains("annule"))
+                    r.note += " | " + gpsMsg.substring(5).replaceAll(" pour [^ ]+", "");
                 registerReplacement(r, subKey, subMeter, subValue);
             } else {
                 r.note = "absent du tableau, saisi: " + subValue;
@@ -5082,6 +5088,7 @@ public class ScanService extends AccessibilityService {
             Meters.Row r = id.isEmpty() ? null : lookupRow(root, id);
             // alerte: un compteur du tableau, place juste apres le precedent, n'a pas ete propose
             if (!id.isEmpty()) lastView = false;
+            if (!id.isEmpty() && !autoRunning) GpsTrack.arm(ScanService.this);
             if (!id.isEmpty() && !id.equals(curKey)) {
                 if (skipTrans) skipTrans = false;
                 else if (!busy && !autoRunning && gotoKey == null) noteTransition(curKey, id);

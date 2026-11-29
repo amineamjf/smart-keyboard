@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     private LinearLayout svcCard;
     private android.widget.ProgressBar heroBar;
     private TextView accVal, kbVal, tabVal, autoLine, logSub, logVal;
-    private TextView modeVal, photoVal, jumpVal, dropVal, ceilVal, numVal;
+    private TextView modeVal, photoVal, jumpVal, dropVal, ceilVal, numVal, gpsVal;
     private LinearLayout advBox;
 
     private int dp(int v) {
@@ -398,6 +398,8 @@ public class MainActivity extends Activity {
         c4.addView(row("\u2197", "Seuil fixe (facultatif)", subText("auto = seuil propre \u00E0 chaque compteur"), jumpVal, () -> askLimit(true)));
         ceilVal = valueChip("", this::askCeiling);
         c4.addView(row("\u26D4", "Plafond d'arr\u00EAt", subText("Au-del\u00E0 l'automatisation s'arr\u00EAte; en dessous, tout est envoy\u00E9 et signal\u00E9 dans le tableau"), ceilVal, this::askCeiling));
+        gpsVal = valueChip("", this::toggleGps);
+        c4.addView(row("\u25CE", "GPS automatique", subText("Relev\u00E9 \u00E0 la saisie manuelle (jamais en automatisation group\u00E9e). Un point correct n'est jamais remplac\u00E9, seulement corrig\u00E9 s'il est faux"), gpsVal, this::toggleGps));
         numVal = valueChip("", () -> {
             FloatCards.setNumOn(this, !FloatCards.numOn(this));
             refresh();
@@ -759,6 +761,54 @@ public class MainActivity extends Activity {
         return e;
     }
 
+    private void toggleGps() {
+        if (GpsTrack.enabled(this)) {
+            GpsTrack.setEnabled(this, false);
+            refresh();
+            return;
+        }
+        GpsTrack.setEnabled(this, true);
+        refresh();
+        if (!GpsTrack.hasPermission(this)) {
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION}, 78);
+        } else {
+            askBackgroundGps();
+        }
+    }
+
+    private void askBackgroundGps() {
+        if (GpsTrack.hasBackground(this)) return;
+        new AlertDialog.Builder(this)
+                .setTitle("GPS pendant la saisie")
+                .setMessage("Pour relever le GPS quand l'application d'origine est au premier plan, ouvrez les "
+                        + "autorisations de l'application, puis Position, puis \u00AB Toujours autoriser \u00BB.")
+                .setPositiveButton("Ouvrir", (d, w) -> {
+                    try {
+                        startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + getPackageName())));
+                    } catch (Throwable ignored) {
+                    }
+                })
+                .setNegativeButton("Plus tard", null)
+                .show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == 78) {
+            boolean ok = false;
+            for (int r : res) if (r == android.content.pm.PackageManager.PERMISSION_GRANTED) ok = true;
+            if (ok) {
+                askBackgroundGps();
+            } else {
+                GpsTrack.setEnabled(this, false);
+                refresh();
+            }
+        }
+    }
+
     private void askCeiling() {
         final EditText et = new EditText(this);
         et.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -943,6 +993,7 @@ public class MainActivity extends Activity {
         jumpVal.setText(ScanService.maxJump > 0 ? "+" + ScanService.maxJump + " m\u00B3" : "auto");
         dropVal.setText("\u2212" + ScanService.maxDrop + " m\u00B3");
         numVal.setText(FloatCards.numOn(this) ? "Oui" : "Non");
+        gpsVal.setText(GpsTrack.enabled(this) ? "Oui" : "Non");
         ceilVal.setText(ScanService.ceiling > 0 ? "+" + ScanService.ceiling + " m\u00B3" : "aucun");
 
         int[] c = Meters.counts();
