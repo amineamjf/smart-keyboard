@@ -373,6 +373,25 @@ public class TableActivity extends Activity {
     }
 
     /** Une carte ne doit jamais faire planter l'ecran: en cas d'erreur on affiche une carte simple avec la cause. */
+    /** Ouvre Google Maps sur le compteur: GPS si connu, sinon recherche par adresse. */
+    private void openMaps(String[] ll, String address, String label) {
+        try {
+            String q = ll != null ? ll[0] + "," + ll[1] : address;
+            android.net.Uri web = android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query="
+                    + android.net.Uri.encode(q));
+            android.content.Intent it = new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    ll != null ? android.net.Uri.parse("geo:" + ll[0] + "," + ll[1] + "?q=" + ll[0] + "," + ll[1]
+                            + "(" + android.net.Uri.encode(label) + ")") : web);
+            try {
+                startActivity(it);
+            } catch (Exception e1) {
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, web));
+            }
+        } catch (Throwable t) {
+            Toast.makeText(this, "Impossible d'ouvrir la carte", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private View rowView(Meters.Row r) {
         try {
             return rowViewInner(r);
@@ -470,6 +489,23 @@ public class TableActivity extends Activity {
             tc.setPadding(dp(9), dp(3), dp(9), dp(3));
             tc.setBackground(shape(0xFFEEF2F9, 9));
             head1.addView(tc);
+        }
+        {
+            // bouton localisation: une touche ouvre Google Maps (coordonnees GPS du fichier, sinon l'adresse)
+            final String[] ll = Meters.gpsOf(r);
+            final String adr = Meters.addressOf(r);
+            if (ll != null || !adr.isEmpty()) {
+                final String nmq = nm.isEmpty() ? noZeros(r.compteur) : nm;
+                IconView pin = new IconView(this, IconView.PIN, 0xFF1565D8);
+                pin.setPadding(dp(6), dp(6), dp(6), dp(6));
+                pin.setBackground(shape(0xFFE3EEFF, 15));
+                pin.setClickable(true);
+                pin.setContentDescription("Localisation");
+                pin.setOnClickListener(v -> openMaps(ll, adr, nmq));
+                LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(30), dp(30));
+                pl.leftMargin = dp(6);
+                head1.addView(pin, pl);
+            }
         }
         int sc = r.warn.isEmpty() ? stripe(r.status) : 0xFFC77000;
         String glyph = r.status == Meters.SENT ? "\u2713" : r.status == Meters.ERROR ? "\u2715"
