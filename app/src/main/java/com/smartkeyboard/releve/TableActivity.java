@@ -552,10 +552,34 @@ public class TableActivity extends Activity {
         card.addView(cells, cl);
 
         {
+            // comparaison avec la liste Cloturee(s) (apres "Analyser la consommation"): ecarts signales sur la carte
+            try {
+                Meters.Closed cc = Meters.CLOSED.get(r.key);
+                if (cc != null && on && nn) {
+                    String diff = "";
+                    if (cc.conso.matches("\\d{1,9}") && Long.parseLong(cc.conso) != cons) {
+                        diff = "Conso application " + cc.conso + " \u2260 tableau " + cons;
+                    } else if (cc.idx.matches("\\d{1,9}") && Long.parseLong(cc.idx) != Long.parseLong(r.newIdx)) {
+                        diff = "Index application " + cc.idx + " \u2260 tableau " + r.newIdx;
+                    }
+                    if (!diff.isEmpty()) {
+                        TextView dt = label("\u26A0 " + diff, 12, 0xFF8A5200, true);
+                        dt.setPadding(dp(10), dp(3), dp(10), dp(3));
+                        dt.setBackground(shape(0xFFF8DDB0, 10));
+                        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2);
+                        dl.topMargin = dp(6);
+                        card.addView(dt, dl);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        {
             final Meters.Row rr = r;
             LinearLayout acts = new LinearLayout(this);
             acts.setOrientation(LinearLayout.HORIZONTAL);
-            if (!r.photos.isEmpty()) {
+            {
                 TextView pb = label("\uD83D\uDCF7  Voir dans Cl\u00F4tur\u00E9es", 13, 0xFF0F4D2E, true);
                 pb.setGravity(android.view.Gravity.CENTER);
                 pb.setPadding(dp(12), dp(7), dp(12), dp(7));
