@@ -377,7 +377,7 @@ public class TableActivity extends Activity {
      * Point GPS fiable pour la carte, ou null. Une adresse seule n'est plus envoyee a Google Maps (elle tombait sur
      * Casablanca ou d'autres villes). Les coordonnees hors du Maroc sont ecartees; latitude/longitude inversees corrigees.
      */
-    private static String[] mapPoint(String[] g) {
+    static String[] mapPoint(String[] g) {
         if (g == null) return null;
         try {
             double a = Double.parseDouble(g[0]), b = Double.parseDouble(g[1]);
@@ -520,7 +520,20 @@ public class TableActivity extends Activity {
                 pin.setBackground(shape(0xFFE3EEFF, 15));
                 pin.setClickable(true);
                 pin.setContentDescription("Localisation");
-                pin.setOnClickListener(v -> openMaps(ll, adr, nmq));
+                final String keyq = r.key;
+                pin.setOnClickListener(v -> {
+                    try {
+                        Intent mi = new Intent(this, MapActivity.class);
+                        mi.putExtra(MapActivity.EXTRA_KEY, keyq);
+                        startActivity(mi);
+                    } catch (Throwable t) {
+                        openMaps(ll, adr, nmq);
+                    }
+                });
+                pin.setOnLongClickListener(v -> {
+                    openMaps(ll, adr, nmq);
+                    return true;
+                });
                 LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(30), dp(30));
                 pl.leftMargin = dp(6);
                 head1.addView(pin, pl);
