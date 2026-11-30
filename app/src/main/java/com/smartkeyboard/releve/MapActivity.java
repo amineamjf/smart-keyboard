@@ -135,6 +135,10 @@ public class MapActivity extends Activity {
                         o.put("nom", Meters.nameOf(r));
                         o.put("adresse", Meters.addressOf(r));
                         o.put("gps", g[0] + ", " + g[1]);
+                        o.put("tour", Meters.tourneeOf(r).trim());
+                        o.put("ancien", noZeros(r.oldIdx));
+                        o.put("nouveau", noZeros(r.newIdx));
+                        o.put("conso", on && nn ? String.valueOf(Long.parseLong(r.newIdx) - Long.parseLong(r.oldIdx)) : "");
                         o.put("etat", bad ? "Problème" : (nn ? "Terminé" : "À faire"));
                         if (nn) o.put("rep", new JSONObject());
                         out.put(o);
