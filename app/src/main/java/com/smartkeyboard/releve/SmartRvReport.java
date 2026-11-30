@@ -655,7 +655,7 @@ final class SmartRvReport {
         put(z, "xl/drawings/drawingSrp1.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                 + "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">"
                 + anchor(2, "rId1", doughRow0, 4320000, 3240000, "Anneau niveaux")
-                + (barN > 0 ? anchor(3, "rId2", barRow0, 6840000, Math.max(2160000, 260000 * barN + 900000), "Barres écarts") : "")
+                + (barN > 0 ? anchor(3, "rId2", barRow0, 5500000, Math.max(2160000, 260000 * barN + 900000), "Barres écarts") : "")
                 + "</xdr:wsDr>");
         put(z, "xl/drawings/_rels/drawingSrp1.xml.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                 + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
