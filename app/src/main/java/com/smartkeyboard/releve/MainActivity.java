@@ -945,6 +945,8 @@ public class MainActivity extends Activity {
         ui.removeCallbacks(ticker);
     }
 
+    private String lastOut = "";
+
     private void refresh() {
         StringBuilder logs = new StringBuilder();
         StringBuilder screens = new StringBuilder();
@@ -1024,9 +1026,16 @@ public class MainActivity extends Activity {
             }
         } catch (Throwable ignored) {
         }
-        o.append(logs.length() == 0 ? "Aucun LOG.\n" : logs.toString());
+        // le journal peut etre tres long (arbres d'ecran): on n'affiche que la fin, et seulement s'il a change
+        String lg = logs.length() > 14000 ? "...\n" + logs.substring(logs.length() - 14000) : logs.toString();
+        String sc = screens.length() > 5000 ? "...\n" + screens.substring(screens.length() - 5000) : screens.toString();
+        o.append(lg.isEmpty() ? "Aucun LOG.\n" : lg);
         o.append("\n");
-        o.append(screens.length() == 0 ? "Aucun ecran capture." : screens.toString());
-        out.setText(o.toString());
+        o.append(sc.isEmpty() ? "Aucun ecran capture." : sc);
+        String shownOut = o.toString();
+        if (!shownOut.equals(lastOut)) {
+            lastOut = shownOut;
+            out.setText(shownOut);
+        }
     }
 }

@@ -156,7 +156,7 @@ final class QuickPanel extends LinearLayout {
         LinearLayout col = new LinearLayout(getContext());
         col.setOrientation(VERTICAL);
         col.setPadding(0, 0, dp(8), 0);
-        TextView disp = tv(q.length() == 0 ? "N\u00B0 du compteur" : q.toString(), q.length() == 0 ? 16 : 26,
+        TextView disp = tv(q.length() == 0 ? "N\u00B0, contrat ou nom" : q.toString(), q.length() == 0 ? 16 : (q.length() > 9 ? 19 : 26),
                 q.length() == 0 ? cDim : cText, q.length() != 0);
         disp.setGravity(Gravity.CENTER_VERTICAL);
         disp.setPadding(dp(12), 0, dp(12), 0);
@@ -333,7 +333,16 @@ final class QuickPanel extends LinearLayout {
 
     private View padCache = null;
 
+    private boolean letters = false;
+    private int padFor = -1;
+
     private View pad() {
+        if (sel != null) letters = false;
+        int want = (sel == null ? 1 : 0) + (letters ? 2 : 0);
+        if (want != padFor) {
+            padCache = null;
+            padFor = want;
+        }
         if (padCache != null) {
             if (padCache.getParent() instanceof ViewGroup) ((ViewGroup) padCache.getParent()).removeView(padCache);
             return padCache;
@@ -345,13 +354,19 @@ final class QuickPanel extends LinearLayout {
     private View buildPad() {
         LinearLayout col = new LinearLayout(getContext());
         col.setOrientation(VERTICAL);
-        String[][] keys = {{"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}, {"\u232B", "0", "C"}};
+        String[][] keys = letters
+                ? new String[][]{{"A", "B", "C", "D", "E"}, {"F", "G", "H", "I", "J"}, {"K", "L", "M", "N", "O"},
+                {"P", "Q", "R", "S", "T"}, {"U", "V", "W", "X", "Y"}, {"Z", "_", "\u232B", "CLR", "123"}}
+                : (sel == null
+                ? new String[][]{{"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}, {"\u232B", "0", "C"}, {"ABC", "-", "_"}}
+                : new String[][]{{"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}, {"\u232B", "0", "C"}});
         for (String[] row : keys) {
             LinearLayout r = new LinearLayout(getContext());
             r.setOrientation(HORIZONTAL);
             for (final String k : row) {
-                int bg = (k.equals("\u232B") || k.equals("C")) ? cCard : cKey;
-                TextView t = button(k, bg, cText, 22, new Runnable() {
+                boolean ctl = k.equals("\u232B") || (k.equals("C") && !letters) || k.equals("CLR") || k.equals("ABC") || k.equals("123");
+                int bg = ctl ? cCard : cKey;
+                TextView t = button(k.equals("_") ? "\u2423" : k, bg, cText, letters ? 17 : 22, new Runnable() {
                     @Override
                     public void run() {
                         press(k);
@@ -368,11 +383,17 @@ final class QuickPanel extends LinearLayout {
 
     private void press(String k) {
         StringBuilder b = sel == null ? q : nb;
+        if (k.equals("ABC") || k.equals("123")) {
+            letters = k.equals("ABC");
+            rebuild();
+            return;
+        }
+        if (k.equals("_")) k = " ";
         if (k.equals("\u232B")) {
             if (b.length() > 0) b.setLength(b.length() - 1);
-        } else if (k.equals("C")) {
+        } else if (k.equals("CLR") || (k.equals("C") && !letters)) {
             b.setLength(0);
-        } else if (b.length() < 12) {
+        } else if (b.length() < (sel == null ? 18 : 12)) {
             b.append(k);
         }
         confirmLower = false;

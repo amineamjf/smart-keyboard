@@ -74,29 +74,60 @@ final class QuickLogic {
         cacheList = null;
     }
 
-    /** Compteurs dont le numero (ou le contrat) se termine par / contient les chiffres tapes. */
+    /**
+     * Recherche tolerante: chiffres seuls = fin/morceau du numero ou du contrat (zeros de tete ignores), puis
+     * n'importe quelle information; lettres (nom, adresse, tournee...) = recherche par mots avec fautes de frappe.
+     */
     static ArrayList<Meters.Row> search(List<Meters.Row> rows, String q, int max) {
         final ArrayList<Meters.Row> out = new ArrayList<>();
-        final ArrayList<Integer> rank = new ArrayList<>();
-        String d = digits(q);
-        if (d.isEmpty()) return out;
+        if (q == null || q.trim().isEmpty()) return out;
+        boolean digitsOnly = true;
+        for (int i = 0; i < q.length(); i++) {
+            char ch = q.charAt(i);
+            if (!(ch >= '0' && ch <= '9') && ch != ' ' && ch != '-') {
+                digitsOnly = false;
+                break;
+            }
+        }
+        String d0 = digits(q);
         final ArrayList<Object[]> hit = new ArrayList<>();
         int order = 0;
-        ensureCache(rows);
-        final String[] ckA = cacheKey, ccA = cacheCon;
-        for (Meters.Row r : rows) {
-            order++;
-            if (r.extra) continue;
-            int ix = order - 1;
-            if (ix >= ckA.length) break;
-            String k = ckA[ix];
-            String c = ccA[ix];
-            int rk = -1;
-            if (k.endsWith(d)) rk = 0;
-            else if (c.endsWith(d)) rk = 1;
-            else if (k.contains(d)) rk = 2;
-            else if (c.contains(d)) rk = 3;
-            if (rk >= 0) hit.add(new Object[]{r, rk, order});
+        if (digitsOnly && !d0.isEmpty()) {
+            String d1 = d0.replaceFirst("^0+(?=\\d)", "");
+            ensureCache(rows);
+            final String[] ckA = cacheKey, ccA = cacheCon;
+            for (Meters.Row r : rows) {
+                order++;
+                if (r.extra) continue;
+                int ix = order - 1;
+                if (ix >= ckA.length) break;
+                String k = ckA[ix];
+                String c = ccA[ix];
+                int rk = -1;
+                if (k.endsWith(d0) || k.endsWith(d1)) rk = 0;
+                else if (c.endsWith(d0) || c.endsWith(d1)) rk = 1;
+                else if (k.contains(d1)) rk = 2;
+                else if (c.contains(d1)) rk = 3;
+                if (rk >= 0) hit.add(new Object[]{r, rk, order});
+            }
+        }
+        if (hit.isEmpty()) {
+            Meters.SQ sq = new Meters.SQ(q);
+            String ql = Meters.fastNorm(q).trim();
+            order = 0;
+            for (Meters.Row r : rows) {
+                order++;
+                if (r.extra) continue;
+                if (!Meters.smartMatch(r, sq)) continue;
+                String nm = Meters.fastNorm(Meters.nameOf(r));
+                int rk = 4;
+                if (Meters.fastNorm(r.compteur).startsWith(ql)) rk = 4;
+                else if (nm.startsWith(ql)) rk = 5;
+                else if (nm.contains(ql)) rk = 6;
+                else rk = 7;
+                hit.add(new Object[]{r, rk, order});
+                if (hit.size() > 400) break;
+            }
         }
         Collections.sort(hit, new Comparator<Object[]>() {
             @Override

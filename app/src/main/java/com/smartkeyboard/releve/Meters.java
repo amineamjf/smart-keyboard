@@ -194,9 +194,44 @@ public final class Meters {
 
     private static final java.util.concurrent.ConcurrentHashMap<Row, String[]> SEARCH_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private static int searchCacheN = -1;
+    private static volatile int searchCacheN = -1;
 
-    /** {texte normalise (toutes les informations), chiffres seuls de chaque champ numerique separes par espace}. */
+    /** Minuscules sans accents, tout ce qui n'est pas lettre/chiffre devient un espace (sans expression reguliere). */
+    static String fastNorm(String s) {
+        if (s == null || s.isEmpty()) return "";
+        StringBuilder b = new StringBuilder(s.length());
+        boolean sp = true;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 'A' && c <= 'Z') c = (char) (c + 32);
+            if (c >= 128) {
+                String d = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD);
+                c = d.isEmpty() ? ' ' : d.charAt(0);
+                if (c >= 'A' && c <= 'Z') c = (char) (c + 32);
+                if (c >= 128) c = Character.isLetterOrDigit(c) ? c : ' ';
+            }
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c >= 128;
+            if (ok) {
+                b.append(c);
+                sp = false;
+            } else if (!sp) {
+                b.append(' ');
+                sp = true;
+            }
+        }
+        return b.toString();
+    }
+
+    private static String digitsOf(String s) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') b.append(c);
+        }
+        return b.toString();
+    }
+
+    /** {" texte normalise ", " chiffres champ1 chiffres champ2 "}: calcule une seule fois par ligne. */
     private static String[] searchFields(Row r) {
         int n = ROWS.size();
         if (n != searchCacheN) {
@@ -205,9 +240,9 @@ public final class Meters {
         }
         String[] c = SEARCH_CACHE.get(r);
         if (c != null) return c;
-        StringBuilder all = new StringBuilder();
-        StringBuilder dig = new StringBuilder();
-        java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+        StringBuilder all = new StringBuilder(" ");
+        StringBuilder dig = new StringBuilder(" ");
+        java.util.ArrayList<String> parts = new java.util.ArrayList<>(24);
         parts.add(r.compteur);
         parts.add(r.key);
         parts.add(r.contrat);
@@ -217,14 +252,15 @@ public final class Meters {
         parts.add(r.client);
         parts.add(r.address);
         parts.add(r.tournee);
-        try { parts.add(tourneeOf(r)); } catch (Throwable ignored) { }
         parts.add(r.oldIdx);
         parts.add(r.newIdx);
         if (r.cols != null) for (String x : r.cols) parts.add(x);
         for (String x : parts) {
             if (x == null || x.isEmpty()) continue;
-            all.append(norm(x)).append(' ');
-            String d = x.replaceAll("\\D+", "");
+            String nx = fastNorm(x);
+            if (nx.isEmpty()) continue;
+            all.append(nx).append(' ');
+            String d = digitsOf(x);
             if (!d.isEmpty()) dig.append(d).append(' ');
         }
         c = new String[]{all.toString(), dig.toString()};
@@ -232,16 +268,25 @@ public final class Meters {
         return c;
     }
 
-    private static int lev(String a, String b, int max) {
-        int n = a.length(), m = b.length();
+    /** Precalcule l'index de recherche (a lancer en arriere-plan a l'ouverture du tableau). */
+    public static void warmSearch() {
+        try {
+            for (Row r : ROWS) searchFields(r);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static int lev(String a, int as, int ae, String b, int max) {
+        int n = ae - as, m = b.length();
         if (Math.abs(n - m) > max) return max + 1;
         int[] prev = new int[m + 1], cur = new int[m + 1];
         for (int j = 0; j <= m; j++) prev[j] = j;
         for (int i = 1; i <= n; i++) {
             cur[0] = i;
             int best = cur[0];
+            char ca = a.charAt(as + i - 1);
             for (int j = 1; j <= m; j++) {
-                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                int cost = ca == b.charAt(j - 1) ? 0 : 1;
                 cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
                 if (cur[j] < best) best = cur[j];
             }
@@ -253,54 +298,100 @@ public final class Meters {
         return prev[m];
     }
 
+    /** Requete preparee une fois (mots, chiffres) pour tester des milliers de lignes sans reallocation. */
+    public static final class SQ {
+        final String[] tok;
+        final boolean[] num;
+        final String[] tokNoZero;
+        final String bigDigits;       // longue suite de chiffres (meme separee par espaces/tirets)
+        final String bigNoZero;
+        final String raw;
+        public final boolean empty;
+
+        public SQ(String query) {
+            String q = fastNorm(query == null ? "" : query).trim();
+            raw = query == null ? "" : query.trim().toLowerCase();
+            empty = q.isEmpty();
+            String[] t = empty ? new String[0] : q.split(" ");
+            tok = t;
+            num = new boolean[t.length];
+            tokNoZero = new String[t.length];
+            for (int i = 0; i < t.length; i++) {
+                boolean nm = !t[i].isEmpty();
+                for (int k = 0; k < t[i].length(); k++) {
+                    char c = t[i].charAt(k);
+                    if (c < '0' || c > '9') {
+                        nm = false;
+                        break;
+                    }
+                }
+                num[i] = nm;
+                int z = 0;
+                while (nm && z < t[i].length() - 1 && t[i].charAt(z) == '0') z++;
+                tokNoZero[i] = t[i].substring(z);
+            }
+            String qd = digitsOf(raw);
+            boolean onlyDigitsSep = true;
+            for (int i = 0; i < raw.length(); i++) {
+                char c = raw.charAt(i);
+                if (!((c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '.' || c == '/')) {
+                    onlyDigitsSep = false;
+                    break;
+                }
+            }
+            if (onlyDigitsSep && qd.length() >= 4 && t.length > 1) {
+                bigDigits = qd;
+                int z = 0;
+                while (z < qd.length() - 1 && qd.charAt(z) == '0') z++;
+                bigNoZero = qd.substring(z);
+            } else {
+                bigDigits = null;
+                bigNoZero = null;
+            }
+        }
+    }
+
     /**
      * Recherche tolerante: chaque mot de la requete doit se retrouver dans une information quelconque du compteur
      * (numero complet ou partie, contrat, nom, adresse, tournee, colonnes du fichier). Les chiffres sont cherches
      * n'importe ou dans les numeros (zeros de tete, espaces et tirets ignores); les noms tolerent une faute de frappe.
      */
-    public static boolean smartMatch(Row r, String query) {
-        if (query == null) return true;
-        String q = norm(query);
-        if (q.isEmpty()) return true;
+    public static boolean smartMatch(Row r, SQ sq) {
+        if (sq.empty) return true;
         String[] f = searchFields(r);
-        String text = f[0] + norm(r.note), digits = f[1];
-        String qd = query.replaceAll("\\D+", "");
-        // une longue suite de chiffres (meme coupee par des espaces/tirets) = un seul numero
-        if (qd.length() >= 4 && query.replaceAll("[\\d\\s\\-./]+", "").isEmpty()) {
-            String sq = qd.replaceFirst("^0+(?=\\d)", "");
-            for (String d : digits.split(" ")) if (d.contains(qd) || d.contains(sq)) return true;
-            return false;
-        }
-        String[] words = text.trim().split(" +");
-        for (String tok : q.split(" +")) {
-            if (tok.isEmpty()) continue;
-            boolean num = tok.matches("\\d+");
+        String text = f[0], digits = f[1];
+        if (sq.bigDigits != null) return digits.contains(sq.bigDigits) || digits.contains(sq.bigNoZero);
+        for (int i = 0; i < sq.tok.length; i++) {
+            String tok = sq.tok[i];
             boolean ok;
-            if (num) {
-                String t2 = tok.replaceFirst("^0+(?=\\d)", "");
-                ok = false;
-                for (String d : digits.split(" ")) {
-                    if (d.contains(tok) || d.contains(t2)) {
-                        ok = true;
-                        break;
-                    }
-                }
-                if (!ok) ok = (" " + text).contains(" " + tok);
+            if (sq.num[i]) {
+                ok = digits.contains(tok) || digits.contains(sq.tokNoZero[i]) || text.contains(tok);
             } else {
                 ok = text.contains(tok);
                 if (!ok && tok.length() >= 4) {
                     int max = tok.length() >= 7 ? 2 : 1;
-                    for (String w : words) {
-                        if (w.length() >= 3 && w.charAt(0) == tok.charAt(0) && lev(tok, w, max) <= max) {
-                            ok = true;
-                            break;
-                        }
+                    char c0 = tok.charAt(0);
+                    int n = text.length(), st = 0;
+                    while (st < n && !ok) {
+                        int en = text.indexOf(' ', st);
+                        if (en < 0) en = n;
+                        if (en - st >= 3 && text.charAt(st) == c0 && Math.abs((en - st) - tok.length()) <= max
+                                && lev(text, st, en, tok, max) <= max) ok = true;
+                        st = en + 1;
                     }
                 }
             }
-            if (!ok) return false;
+            if (!ok) {
+                return r.note != null && !r.note.isEmpty() && sq.tok.length == 1
+                        && r.note.toLowerCase().contains(sq.raw);
+            }
+            if (i == sq.tok.length - 1) return true;
         }
         return true;
+    }
+
+    public static boolean smartMatch(Row r, String query) {
+        return smartMatch(r, new SQ(query));
     }
 
     // ---------- Acces au tableau ----------

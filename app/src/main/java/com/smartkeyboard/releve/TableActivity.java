@@ -42,6 +42,15 @@ public class TableActivity extends Activity {
     private java.util.HashMap<String, Long> medians = new java.util.HashMap<>();
     private int filter = F_ALL;
     private String query = "";
+    private Meters.SQ sq = new Meters.SQ("");
+    private long mediansAt = 0;
+    private int mediansN = -1;
+    private final Runnable reloadLater = new Runnable() {
+        @Override
+        public void run() {
+            reload();
+        }
+    };
     private BaseAdapter adapter;
     private TextView head;
 
@@ -62,7 +71,7 @@ public class TableActivity extends Activity {
 
     private boolean pass(Meters.Row r) {
         if (!query.isEmpty()) {
-            if (!Meters.smartMatch(r, query)) return false;
+            if (!Meters.smartMatch(r, sq)) return false;
         }
         return passFilter(r, filter);
     }
@@ -109,11 +118,17 @@ public class TableActivity extends Activity {
 
     private void reload() {
         shown.clear();
-        try {
-            medians = Verdict.medians(Meters.ROWS);
-        } catch (Throwable t) {
-            medians = new java.util.HashMap<>();
+        long nowM = android.os.SystemClock.uptimeMillis();
+        if (mediansN != Meters.ROWS.size() || nowM - mediansAt > 8000) {
+            try {
+                medians = Verdict.medians(Meters.ROWS);
+            } catch (Throwable t) {
+                medians = new java.util.HashMap<>();
+            }
+            mediansAt = nowM;
+            mediansN = Meters.ROWS.size();
         }
+        sq = new Meters.SQ(query);
         for (Meters.Row r : Meters.ROWS) if (pass(r)) shown.add(r);
         head.setText(shown.size() + " / " + Meters.ROWS.size() + " lignes");
         adapter.notifyDataSetChanged();
@@ -1543,6 +1558,7 @@ public class TableActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        new Thread(Meters::warmSearch).start();
         ScanService.ensureLoaded(this);
         try {
             Meters.loadTodo(new java.io.File(getFilesDir(), "todo.tsv"));
@@ -1592,7 +1608,8 @@ public class TableActivity extends Activity {
 
             public void afterTextChanged(android.text.Editable e) {
                 query = e.toString().trim().toLowerCase();
-                reload();
+                search.removeCallbacks(reloadLater);
+                search.postDelayed(reloadLater, 220);
             }
         });
         sbox.addView(search, new LinearLayout.LayoutParams(0, dp(46), 1f));
