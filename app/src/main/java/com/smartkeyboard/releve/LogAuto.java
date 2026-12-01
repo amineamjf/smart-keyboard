@@ -22,6 +22,13 @@ final class LogAuto {
     private static boolean running = false;
     private static final long EVERY_MS = 10 * 60 * 1000L;
 
+    private static void log0(Context c, String m) {
+        try {
+            if (ScanService.instance != null) ScanService.instance.logPublic(m);
+        } catch (Throwable ignored) {
+        }
+    }
+
     static long lastRunMs() {
         return lastRun;
     }
@@ -58,6 +65,7 @@ final class LogAuto {
         lastRun = now;
         new Thread(() -> {
             String msg = null;
+            String gpsMsg = null;
             try {
                 ScanService.ensureLoaded(c);
                 ContentResolver cr = c.getContentResolver();
@@ -76,6 +84,8 @@ final class LogAuto {
                     }
                 }
                 LogImport.Result rr = LogImport.runFiles(cr, uris, new File(c.getFilesDir(), "closed.tsv"), true);
+                gpsMsg = GpsLog.process(cr, uris, c);
+                if (gpsMsg != null) log0(c, gpsMsg);
                 if (!rr.blocked && rr.filled > 0) {
                     ScanService.saveTable(c);
                     msg = rr.filled + " index remplis depuis le journal de l'application";
@@ -86,6 +96,7 @@ final class LogAuto {
                     msg = rr.blocked ? rr.msg : "Journal lu: aucun index a remplir (" + rr.same + " identiques, "
                             + rr.diff + " differents, " + rr.lines + " lignes)";
                 }
+                if (force && gpsMsg != null) msg = msg == null ? gpsMsg : msg + "\n" + gpsMsg;
             } catch (Throwable e) {
                 if (force) msg = "Lecture du journal impossible: " + e.getMessage();
             }

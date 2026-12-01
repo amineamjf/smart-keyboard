@@ -43,7 +43,7 @@ final class GpsTrack {
 
     static boolean enabled(Context c) {
         try {
-            return c.getSharedPreferences("cfg", Context.MODE_PRIVATE).getBoolean("gpsAuto", false);
+            return c.getSharedPreferences("cfg", Context.MODE_PRIVATE).getBoolean("gpsLog1", true);
         } catch (Throwable t) {
             return false;
         }
@@ -51,7 +51,7 @@ final class GpsTrack {
 
     static void setEnabled(Context c, boolean on) {
         try {
-            c.getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().putBoolean("gpsAuto", on).apply();
+            c.getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().putBoolean("gpsLog1", on).apply();
         } catch (Throwable ignored) {
         }
         if (!on) disarm();
@@ -111,6 +111,7 @@ final class GpsTrack {
 
     /** Demarre l'ecoute (a l'arrivee sur un compteur, en saisie manuelle). S'arrete seule apres 90 s. */
     static void arm(final Context c) {
+        if (true) return;   // ecoute directe du telephone abandonnee: les points viennent du journal GPS de l'application d'origine
         try {
             if (!enabled(c) || !hasPermission(c)) return;
             armT = android.os.SystemClock.uptimeMillis();
@@ -175,6 +176,7 @@ final class GpsTrack {
      */
     static String onSent(Context c, Meters.Row r) {
         try {
+            if (true) return null;
             if (!enabled(c) || ScanService.autoRunning || r == null) return null;
             load(c);
             Location f = best;
@@ -206,13 +208,109 @@ final class GpsTrack {
         try {
             load(c);
             String[] v = FIX.get(key);
-            if (v == null || !"auto".equals(v[3])) return null;
+            if (v == null || !("auto".equals(v[3]) || "log".equals(v[3]))) return null;
             FIX.remove(key);
             save(c);
             return "GPS: point releve annule pour " + key;
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    // ---------------------------------------------------------------- points du journal GPS de l'application d'origine
+
+    private static final java.util.Set<String> AUTOKEYS = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+    private static boolean autoLoaded = false;
+
+    private static synchronized void loadAuto(Context c) {
+        if (autoLoaded) return;
+        autoLoaded = true;
+        File f = new File(c.getApplicationContext().getFilesDir(), "gps_auto.txt");
+        if (!f.exists()) return;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"))) {
+            String line;
+            while ((line = r.readLine()) != null) if (!line.isEmpty()) AUTOKEYS.add(line.trim());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String ckey(Meters.Row r) {
+        return LogParse.keyOf(Meters.contractOf(r));
+    }
+
+    /** Compteur envoye par l'automatisation groupee: son GPS ne sera jamais pris (l'utilisateur n'y etait pas). */
+    static synchronized void markAuto(Context c, Meters.Row r) {
+        try {
+            if (r == null) return;
+            loadAuto(c);
+            String k = ckey(r);
+            if (k.isEmpty() || !AUTOKEYS.add(k)) return;
+            File f = new File(c.getApplicationContext().getFilesDir(), "gps_auto.txt");
+            try (Writer w = new OutputStreamWriter(new FileOutputStream(f, true), "UTF-8")) {
+                w.write(k + "\n");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static boolean isAuto(Context c, Meters.Row r) {
+        loadAuto(c);
+        return AUTOKEYS.contains(ckey(r));
+    }
+
+    /** Une seule fois: supprime les points pris autrefois avec l'ecoute directe du telephone (juges peu fiables). */
+    static synchronized int purgeLive(Context c) {
+        try {
+            android.content.SharedPreferences sp = c.getSharedPreferences("cfg", Context.MODE_PRIVATE);
+            if (sp.getBoolean("gpsPurged1", false)) return 0;
+            load(c);
+            int n = 0;
+            for (java.util.Iterator<java.util.Map.Entry<String, String[]>> it = FIX.entrySet().iterator(); it.hasNext(); ) {
+                if ("auto".equals(it.next().getValue()[3])) {
+                    it.remove();
+                    n++;
+                }
+            }
+            if (n > 0) save(c);
+            sp.edit().putBoolean("gpsPurged1", true).apply();
+            return n;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** Lecture annulee dans l'application d'origine: le point pris dans son journal est retire. */
+    static synchronized boolean removeLog(Context c, String key) {
+        load(c);
+        String[] v = FIX.get(key);
+        if (v == null || !"log".equals(v[3])) return false;
+        FIX.remove(key);
+        save(c);
+        return true;
+    }
+
+    /**
+     * Point du journal GPS de l'application d'origine pris a l'heure de la cloture.
+     * Regles: sans point valide -> enregistre; point existant a moins de 120 m -> conserve; sinon -> corrige.
+     * Retourne "N" (enregistre), "C" (corrige), "K" (conserve) ou "" (rien).
+     */
+    static synchronized String applyLogPoint(Context c, Meters.Row r, double la, double lo, double acc) {
+        load(c);
+        String[] cur = TableActivity.mapPoint(Meters.gpsOf(r));
+        String ds = String.valueOf(System.currentTimeMillis());
+        String ac = "\u00B1" + Math.round(acc) + " m";
+        if (cur == null) {
+            FIX.put(r.key, new String[]{fmt(la), fmt(lo), ds, "log"});
+            save(c);
+            r.note = (r.note == null || r.note.isEmpty() ? "" : r.note + " | ") + "GPS enregistre (journal, " + ac + ")";
+            return "N";
+        }
+        double d = meters(la, lo, Double.parseDouble(cur[0]), Double.parseDouble(cur[1]));
+        if (d <= WRONG_DIST) return "K";
+        FIX.put(r.key, new String[]{fmt(la), fmt(lo), ds, "log"});
+        save(c);
+        r.note = (r.note == null || r.note.isEmpty() ? "" : r.note + " | ") + "GPS corrige (ecart " + Math.round(d) + " m, journal)";
+        return "C";
     }
 
     private static String fmt(double v) {

@@ -399,7 +399,7 @@ public class MainActivity extends Activity {
         ceilVal = valueChip("", this::askCeiling);
         c4.addView(row("\u26D4", "Plafond d'arr\u00EAt", subText("Au-del\u00E0 l'automatisation s'arr\u00EAte; en dessous, tout est envoy\u00E9 et signal\u00E9 dans le tableau"), ceilVal, this::askCeiling));
         gpsVal = valueChip("", this::toggleGps);
-        c4.addView(row("\u25CE", "GPS automatique", subText("Relev\u00E9 \u00E0 la saisie manuelle (jamais en automatisation group\u00E9e). Un point correct n'est jamais remplac\u00E9, seulement corrig\u00E9 s'il est faux"), gpsVal, this::toggleGps));
+        c4.addView(row("\u25CE", "GPS automatique", subText("Point pris dans le journal GPS de l'application d'origine, \u00E0 l'heure de la cl\u00F4ture (jamais en automatisation group\u00E9e). Un point correct est conserv\u00E9, corrig\u00E9 s'il est faux"), gpsVal, this::toggleGps));
         numVal = valueChip("", () -> {
             FloatCards.setNumOn(this, !FloatCards.numOn(this));
             refresh();
@@ -762,19 +762,8 @@ public class MainActivity extends Activity {
     }
 
     private void toggleGps() {
-        if (GpsTrack.enabled(this)) {
-            GpsTrack.setEnabled(this, false);
-            refresh();
-            return;
-        }
-        GpsTrack.setEnabled(this, true);
+        GpsTrack.setEnabled(this, !GpsTrack.enabled(this));
         refresh();
-        if (!GpsTrack.hasPermission(this)) {
-            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,
-                    android.Manifest.permission.ACCESS_COARSE_LOCATION}, 78);
-        } else {
-            askBackgroundGps();
-        }
     }
 
     private void askBackgroundGps() {

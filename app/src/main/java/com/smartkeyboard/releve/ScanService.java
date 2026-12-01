@@ -126,6 +126,10 @@ public class ScanService extends AccessibilityService {
         }
     }
 
+    public void logPublic(String s) {
+        log(s);
+    }
+
     private void log(String s) {
         long ms = SystemClock.uptimeMillis() - t0;
         add("LOG " + s + " (+" + ms + "ms)\n", true);
@@ -4373,6 +4377,7 @@ public class ScanService extends AccessibilityService {
             aSent++;
             if (aRow != null && aValue != null && !aValue.isEmpty()) aRow.newIdx = aValue;
             aFailRun = 0;
+            if (!aSingle) GpsTrack.markAuto(ScanService.this, aRow);
             aMark(Meters.SENT, aReview.isEmpty() ? msg : msg + " | A VERIFIER: " + aReview);
             aReview = "";
             if (aSingle) {
