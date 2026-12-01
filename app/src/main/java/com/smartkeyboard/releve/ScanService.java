@@ -440,6 +440,7 @@ public class ScanService extends AccessibilityService {
         gotoStartT = SystemClock.uptimeMillis();
         // dans Cloturee(s) (des milliers de cartes) un suffixe court donne plusieurs cartes: on cherche le numero complet
         gotoQuery = queryFor(key);
+        buildGotoAlts(key);
         log("ALLER AU COMPTEUR " + key + " (recherche: " + (gotoQuery.equals(key) ? "numero complet" : "contrat " + gotoQuery) + ")");
         if (!gotoClosed && trySwipe(key)) return;
         goSearch();
@@ -448,6 +449,31 @@ public class ScanService extends AccessibilityService {
     // ---------- Recherche rapide: suffixe unique + ordre appris de l'application ----------
 
     private String gotoQuery = "";
+    private final java.util.ArrayList<String> gotoAlts = new java.util.ArrayList<>();
+    private int gotoAltIdx = 0;
+
+    /** Recherches de secours dans l'application d'origine: contrat, numero complet, nom du client, fin du numero. */
+    private void buildGotoAlts(String key) {
+        gotoAlts.clear();
+        gotoAltIdx = 0;
+        try {
+            if (!gotoQuery.isEmpty()) gotoAlts.add(gotoQuery);
+            if (!gotoAlts.contains(key)) gotoAlts.add(key);
+            Meters.Row r = Meters.find(key);
+            if (r != null) {
+                String nm = Meters.nameOf(r) == null ? "" : Meters.nameOf(r).trim();
+                String[] w = nm.split("\\s+");
+                String q = w.length >= 2 ? w[0] + " " + w[1] : nm;
+                if (q.length() >= 5 && !gotoAlts.contains(q)) gotoAlts.add(q);
+            }
+            String dg = key.replaceAll("\\D+", "");
+            if (dg.length() > 7) {
+                String suf = dg.substring(dg.length() - 7);
+                if (!gotoAlts.contains(suf)) gotoAlts.add(suf);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
     public static String lastSentKey = "";
     private boolean gotoClosed = false;
     private boolean gotoPhoto = false;
@@ -938,15 +964,17 @@ public class ScanService extends AccessibilityService {
                     handler.postDelayed(gotoStep, POLL);
                     return;
                 }
-                if (!gotoQuery.equals(gotoKey) && now - gotoT > 2000 && inApp) {
-                    // le contrat ne donne rien: on retape le numero de compteur complet
+                if (gotoAltIdx + 1 < gotoAlts.size() && now - gotoT > 2000 && inApp) {
+                    // aucun resultat: recherche suivante (numero complet, nom du client, fin du numero)
                     AccessibilityNodeInfo box2 = findId(root, "searchInput", 0);
                     if (box2 != null && k != null) {
                         Bundle a2 = new Bundle();
                         a2.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "");
                         box2.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a2);
-                        if (k.typeText(gotoKey)) log("ALLER: contrat sans resultat, numero de compteur complet");
-                        gotoQuery = gotoKey;
+                        gotoAltIdx++;
+                        String nq = gotoAlts.get(gotoAltIdx);
+                        if (k.typeText(nq)) log("ALLER: sans resultat, nouvelle recherche (" + gotoAltIdx + "): " + nq);
+                        gotoQuery = nq;
                         gotoT = now;
                     }
                 }

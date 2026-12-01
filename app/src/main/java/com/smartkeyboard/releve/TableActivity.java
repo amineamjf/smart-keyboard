@@ -62,9 +62,7 @@ public class TableActivity extends Activity {
 
     private boolean pass(Meters.Row r) {
         if (!query.isEmpty()) {
-            String hay = (r.compteur + " " + r.client + " " + r.tournee + " " + r.address + " "
-                    + r.contrat + " " + r.note).toLowerCase();
-            if (!hay.contains(query)) return false;
+            if (!Meters.smartMatch(r, query)) return false;
         }
         return passFilter(r, filter);
     }

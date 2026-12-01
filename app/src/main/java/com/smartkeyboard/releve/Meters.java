@@ -190,6 +190,119 @@ public final class Meters {
         return count == 1 ? found : -1;
     }
 
+    // ---------- Recherche intelligente ----------
+
+    private static final java.util.concurrent.ConcurrentHashMap<Row, String[]> SEARCH_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static int searchCacheN = -1;
+
+    /** {texte normalise (toutes les informations), chiffres seuls de chaque champ numerique separes par espace}. */
+    private static String[] searchFields(Row r) {
+        int n = ROWS.size();
+        if (n != searchCacheN) {
+            SEARCH_CACHE.clear();
+            searchCacheN = n;
+        }
+        String[] c = SEARCH_CACHE.get(r);
+        if (c != null) return c;
+        StringBuilder all = new StringBuilder();
+        StringBuilder dig = new StringBuilder();
+        java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+        parts.add(r.compteur);
+        parts.add(r.key);
+        parts.add(r.contrat);
+        try { parts.add(contractOf(r)); } catch (Throwable ignored) { }
+        try { parts.add(nameOf(r)); } catch (Throwable ignored) { }
+        try { parts.add(addressOf(r)); } catch (Throwable ignored) { }
+        parts.add(r.client);
+        parts.add(r.address);
+        parts.add(r.tournee);
+        try { parts.add(tourneeOf(r)); } catch (Throwable ignored) { }
+        parts.add(r.oldIdx);
+        parts.add(r.newIdx);
+        if (r.cols != null) for (String x : r.cols) parts.add(x);
+        for (String x : parts) {
+            if (x == null || x.isEmpty()) continue;
+            all.append(norm(x)).append(' ');
+            String d = x.replaceAll("\\D+", "");
+            if (!d.isEmpty()) dig.append(d).append(' ');
+        }
+        c = new String[]{all.toString(), dig.toString()};
+        SEARCH_CACHE.put(r, c);
+        return c;
+    }
+
+    private static int lev(String a, String b, int max) {
+        int n = a.length(), m = b.length();
+        if (Math.abs(n - m) > max) return max + 1;
+        int[] prev = new int[m + 1], cur = new int[m + 1];
+        for (int j = 0; j <= m; j++) prev[j] = j;
+        for (int i = 1; i <= n; i++) {
+            cur[0] = i;
+            int best = cur[0];
+            for (int j = 1; j <= m; j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+                if (cur[j] < best) best = cur[j];
+            }
+            if (best > max) return max + 1;
+            int[] t = prev;
+            prev = cur;
+            cur = t;
+        }
+        return prev[m];
+    }
+
+    /**
+     * Recherche tolerante: chaque mot de la requete doit se retrouver dans une information quelconque du compteur
+     * (numero complet ou partie, contrat, nom, adresse, tournee, colonnes du fichier). Les chiffres sont cherches
+     * n'importe ou dans les numeros (zeros de tete, espaces et tirets ignores); les noms tolerent une faute de frappe.
+     */
+    public static boolean smartMatch(Row r, String query) {
+        if (query == null) return true;
+        String q = norm(query);
+        if (q.isEmpty()) return true;
+        String[] f = searchFields(r);
+        String text = f[0] + norm(r.note), digits = f[1];
+        String qd = query.replaceAll("\\D+", "");
+        // une longue suite de chiffres (meme coupee par des espaces/tirets) = un seul numero
+        if (qd.length() >= 4 && query.replaceAll("[\\d\\s\\-./]+", "").isEmpty()) {
+            String sq = qd.replaceFirst("^0+(?=\\d)", "");
+            for (String d : digits.split(" ")) if (d.contains(qd) || d.contains(sq)) return true;
+            return false;
+        }
+        String[] words = text.trim().split(" +");
+        for (String tok : q.split(" +")) {
+            if (tok.isEmpty()) continue;
+            boolean num = tok.matches("\\d+");
+            boolean ok;
+            if (num) {
+                String t2 = tok.replaceFirst("^0+(?=\\d)", "");
+                ok = false;
+                for (String d : digits.split(" ")) {
+                    if (d.contains(tok) || d.contains(t2)) {
+                        ok = true;
+                        break;
+                    }
+                }
+                if (!ok) ok = (" " + text).contains(" " + tok);
+            } else {
+                ok = text.contains(tok);
+                if (!ok && tok.length() >= 4) {
+                    int max = tok.length() >= 7 ? 2 : 1;
+                    for (String w : words) {
+                        if (w.length() >= 3 && w.charAt(0) == tok.charAt(0) && lev(tok, w, max) <= max) {
+                            ok = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!ok) return false;
+        }
+        return true;
+    }
+
     // ---------- Acces au tableau ----------
 
     public static Row find(String key) {
