@@ -9,6 +9,7 @@
 
     <queries>
         <package android:name="com.somei.smartmobility.srmrsk" />
+        <package android:name="com.smartrv.app2" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

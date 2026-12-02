@@ -296,6 +296,18 @@ final class QuickPanel extends LinearLayout {
             open.setBackground(og);
             glow(open, true);
         }
+        if (Meters.isOffApp(sel) && st != QuickLogic.S_CLOSED) {
+            final Meters.Row rr = sel;
+            TextView rv = button("RV2 \uD83D\uDCF7", cCard, cText, 12, new Runnable() {
+                @Override
+                public void run() {
+                    RvBridge.send(getContext(), rr);
+                }
+            });
+            LinearLayout.LayoutParams rl = w(dp(70), -1, 0f);
+            rl.setMargins(dp(6), 0, 0, 0);
+            acts.addView(rv, rl);
+        }
         col.addView(acts, w(-1, 0, 1f));
         return col;
     }
