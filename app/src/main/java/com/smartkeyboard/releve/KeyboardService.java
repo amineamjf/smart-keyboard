@@ -38,6 +38,8 @@ public class KeyboardService extends InputMethodService {
     public static volatile long lastKeyT = 0;
     /** Vrai tant que le panneau de saisie rapide est affiche (le service ne lit pas l'ecran pendant ce temps). */
     public static volatile boolean quickOpen = false;
+    /** Saisie rapide ouverte automatiquement (compteur absent de l'application): elle survit a l'ouverture du clavier. */
+    private static volatile long keepQuickT = 0;
     private final StringBuilder buf = new StringBuilder();
     private static final long AUTO_DELAY_MS = 500;
     private final Handler autoHandler = new Handler(Looper.getMainLooper());
@@ -1384,6 +1386,7 @@ public class KeyboardService extends InputMethodService {
 
     /** Ouvre la saisie rapide sur un compteur precis (ex. compteur absent de l'application d'origine). */
     void openQuickFor(final Meters.Row r) {
+        keepQuickT = android.os.SystemClock.uptimeMillis();
         showHandler.post(() -> {
             try {
                 setInputView(buildQuick(r));
@@ -2501,10 +2504,14 @@ public class KeyboardService extends InputMethodService {
         autoHandler.removeCallbacks(autoSubmit);
         buf.setLength(0);
         if (quickOpen && !restarting) {
-            quickOpen = false;
-            try {
-                setInputView(onCreateInputView());
-            } catch (Throwable ignored) {
+            if (android.os.SystemClock.uptimeMillis() - keepQuickT < 20000) {
+                keepQuickT = 0;   // ouverte par le suivi: on la garde, l'utilisateur n'a rien a toucher
+            } else {
+                quickOpen = false;
+                try {
+                    setInputView(onCreateInputView());
+                } catch (Throwable ignored) {
+                }
             }
         }
         String pk = info == null || info.packageName == null ? "" : info.packageName;

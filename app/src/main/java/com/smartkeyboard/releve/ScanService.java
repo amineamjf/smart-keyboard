@@ -828,7 +828,24 @@ public class ScanService extends AccessibilityService {
             saveTable(this);
             log("NON REPERTORIE: " + key + " absent de l'application, saisie dans notre tableau");
             final KeyboardService k = KeyboardService.instance;
-            if (k != null) handler.post(() -> k.openQuickFor(r));
+            if (k != null) {
+                handler.post(() -> k.openQuickFor(r));
+                // le clavier doit apparaitre sans que l'utilisateur touche le champ de recherche
+                handler.postDelayed(() -> {
+                    try {
+                        AccessibilityNodeInfo root = getRootInActiveWindow();
+                        if (root != null && APP.equals(String.valueOf(root.getPackageName()))) {
+                            AccessibilityNodeInfo box = findId(root, "searchInput", 0);
+                            if (box != null) {
+                                box.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                                box.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                            }
+                        }
+                        k.showNow();
+                    } catch (Throwable ignored2) {
+                    }
+                }, 350);
+            }
         } catch (Throwable ignored) {
         }
     }
