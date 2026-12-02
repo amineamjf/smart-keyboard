@@ -51,6 +51,16 @@ jobs:
           cp package/dist/maplibre-gl.js package/dist/maplibre-gl.css "$GITHUB_WORKSPACE/app/src/main/assets/map3d/"
           ls -la "$GITHUB_WORKSPACE/app/src/main/assets/map3d/"
 
+      - name: Bundle Arabic RTL text plugin (BSD-2, pinned) for the 3D map
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/rtl "$GITHUB_WORKSPACE/app/src/main/assets/map3d"
+          cd /tmp/rtl
+          npm pack @mapbox/mapbox-gl-rtl-text@0.2.3 --silent
+          tar xzf mapbox-gl-rtl-text-0.2.3.tgz
+          cp package/dist/mapbox-gl-rtl-text.js "$GITHUB_WORKSPACE/app/src/main/assets/map3d/rtl.js"
+          ls -la "$GITHUB_WORKSPACE/app/src/main/assets/map3d/"
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 

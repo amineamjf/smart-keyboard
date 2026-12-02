@@ -18,7 +18,15 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.speech.tts.TextToSpeech;
 import android.widget.Toast;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Locale;
 
 /**
  * Carte 3D (MapLibre GL JS): inclinaison, rotation, batiments en 3D, regroupement des compteurs, cache hors ligne.
@@ -29,6 +37,8 @@ public class Map3dActivity extends Activity {
     private WebView web;
     private GeolocationPermissions.Callback pendingGeo;
     private String pendingOrigin;
+    private TextToSpeech tts;
+    private boolean ttsOk;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -54,10 +64,33 @@ public class Map3dActivity extends Activity {
         s.setGeolocationEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        try {
+            tts = new TextToSpeech(getApplicationContext(), st -> {
+                if (st != TextToSpeech.SUCCESS) return;
+                try {
+                    int r = tts.setLanguage(Locale.FRANCE);
+                    ttsOk = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+                    if (!ttsOk) ttsOk = true; // voix par defaut du telephone
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
         web.addJavascriptInterface(new Bridge(), "KB");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest rq) {
+                if ("https://kb.local/rtl.js".equals(rq.getUrl().toString())) {
+                    try {
+                        InputStream in = getAssets().open("map3d/rtl.js");
+                        HashMap<String, String> h = new HashMap<>();
+                        h.put("Access-Control-Allow-Origin", "*");
+                        return new WebResourceResponse("application/javascript", "utf-8", 200, "OK", h, in);
+                    } catch (Throwable e) {
+                        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(),
+                                new ByteArrayInputStream(new byte[0]));
+                    }
+                }
                 WebResourceResponse r = TileCache.get(Map3dActivity.this, rq);
                 return r != null ? r : super.shouldInterceptRequest(v, rq);
             }
@@ -105,6 +138,13 @@ public class Map3dActivity extends Activity {
     @Override
     protected void onDestroy() {
         try {
+            if (tts != null) {
+                tts.stop();
+                tts.shutdown();
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
             if (web != null) web.destroy();
         } catch (Throwable ignored) {
         }
@@ -135,6 +175,55 @@ public class Map3dActivity extends Activity {
                         Uri.parse("geo:" + lat + "," + lon + "?q=" + lat + "," + lon));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(i);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void speak(String t) {
+            try {
+                if (tts != null && ttsOk && t != null && !t.isEmpty())
+                    tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "nav");
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void stopSpeak() {
+            try {
+                if (tts != null) tts.stop();
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public String roadsGet() {
+            try {
+                File f = new File(getFilesDir(), "roads3d.json");
+                if (!f.exists()) return "";
+                byte[] b = new byte[(int) f.length()];
+                try (FileInputStream in = new FileInputStream(f)) {
+                    int o = 0;
+                    while (o < b.length) {
+                        int n = in.read(b, o, b.length - o);
+                        if (n < 0) break;
+                        o += n;
+                    }
+                }
+                return new String(b, "UTF-8");
+            } catch (Throwable e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void roadsPut(String json) {
+            try {
+                File f = new File(getFilesDir(), "roads3d.json.tmp");
+                try (FileOutputStream o = new FileOutputStream(f)) {
+                    o.write(json.getBytes("UTF-8"));
+                }
+                f.renameTo(new File(getFilesDir(), "roads3d.json"));
             } catch (Throwable ignored) {
             }
         }
