@@ -40,6 +40,11 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
+            android:name=".Map3dActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".MicPermissionActivity"
             android:exported="false"
             android:excludeFromRecents="true"

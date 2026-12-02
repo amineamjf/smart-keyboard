@@ -41,6 +41,16 @@ jobs:
             gh release create models vosk-model-small-fr-0.22.zip --title "Modeles vocaux" --notes "Vosk small fr 0.22 (Apache 2.0), telecharge par l'application a la premiere utilisation."
           fi
 
+      - name: Bundle MapLibre GL JS (BSD-3, pinned) for the 3D map
+        continue-on-error: true
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/app/src/main/assets/map3d" /tmp/ml
+          cd /tmp/ml
+          npm pack maplibre-gl@4.7.1 --silent
+          tar xzf maplibre-gl-4.7.1.tgz
+          cp package/dist/maplibre-gl.js package/dist/maplibre-gl.css "$GITHUB_WORKSPACE/app/src/main/assets/map3d/"
+          ls -la "$GITHUB_WORKSPACE/app/src/main/assets/map3d/"
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 

@@ -101,6 +101,41 @@ public class MapActivity extends Activity {
         return s;
     }
 
+    static String metersJson() {
+    JSONArray out = new JSONArray();
+    try {
+        for (Meters.Row r : Meters.ROWS) {
+            try {
+                String[] g = TableActivity.mapPoint(Meters.gpsOf(r));
+                if (g == null) continue;
+                boolean on = r.oldIdx.matches("\\d{1,9}"), nn = r.newIdx.matches("\\d{1,9}");
+                boolean bad = false;
+                if (on && nn) {
+                    long cons = Long.parseLong(r.newIdx) - Long.parseLong(r.oldIdx);
+                    bad = cons < 0 || Smart.high(r, cons);
+                }
+                JSONObject o = new JSONObject();
+                o.put("id", r.key);
+                o.put("num", noZeros(r.compteur));
+                o.put("contrat", Meters.contractOf(r));
+                o.put("nom", Meters.nameOf(r));
+                o.put("adresse", Meters.addressOf(r));
+                o.put("gps", g[0] + ", " + g[1]);
+                o.put("tour", Meters.tourneeOf(r).trim());
+                o.put("ancien", noZeros(r.oldIdx));
+                o.put("nouveau", noZeros(r.newIdx));
+                o.put("conso", on && nn ? String.valueOf(Long.parseLong(r.newIdx) - Long.parseLong(r.oldIdx)) : "");
+                o.put("etat", bad ? "Problème" : (nn ? "Terminé" : "À faire"));
+                if (nn) o.put("rep", new JSONObject());
+                out.put(o);
+            } catch (Throwable ignored) {
+            }
+        }
+    } catch (Throwable ignored) {
+    }
+    return out.toString();
+}
+
     /** Methodes appelees par la page de la carte. */
     private class Bridge {
         @JavascriptInterface
@@ -116,38 +151,13 @@ public class MapActivity extends Activity {
 
         @JavascriptInterface
         public String meters() {
-            JSONArray out = new JSONArray();
-            try {
-                for (Meters.Row r : Meters.ROWS) {
-                    try {
-                        String[] g = TableActivity.mapPoint(Meters.gpsOf(r));
-                        if (g == null) continue;
-                        boolean on = r.oldIdx.matches("\\d{1,9}"), nn = r.newIdx.matches("\\d{1,9}");
-                        boolean bad = false;
-                        if (on && nn) {
-                            long cons = Long.parseLong(r.newIdx) - Long.parseLong(r.oldIdx);
-                            bad = cons < 0 || Smart.high(r, cons);
-                        }
-                        JSONObject o = new JSONObject();
-                        o.put("id", r.key);
-                        o.put("num", noZeros(r.compteur));
-                        o.put("contrat", Meters.contractOf(r));
-                        o.put("nom", Meters.nameOf(r));
-                        o.put("adresse", Meters.addressOf(r));
-                        o.put("gps", g[0] + ", " + g[1]);
-                        o.put("tour", Meters.tourneeOf(r).trim());
-                        o.put("ancien", noZeros(r.oldIdx));
-                        o.put("nouveau", noZeros(r.newIdx));
-                        o.put("conso", on && nn ? String.valueOf(Long.parseLong(r.newIdx) - Long.parseLong(r.oldIdx)) : "");
-                        o.put("etat", bad ? "Problème" : (nn ? "Terminé" : "À faire"));
-                        if (nn) o.put("rep", new JSONObject());
-                        out.put(o);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-            return out.toString();
+            return metersJson();
+        }
+
+        @JavascriptInterface
+        public void open3d() {
+            runOnUiThread(() -> startActivity(new android.content.Intent(MapActivity.this, Map3dActivity.class)
+                    .putExtra(EXTRA_KEY, getIntent().getStringExtra(EXTRA_KEY))));
         }
     }
 }
