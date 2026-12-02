@@ -968,7 +968,7 @@ public class ScanService extends AccessibilityService {
                     handler.postDelayed(gotoStep, POLL);
                     return;
                 }
-                if (gotoAltIdx + 1 < gotoAlts.size() && now - gotoT > 2000 && inApp) {
+                if (gotoAltIdx + 1 < gotoAlts.size() && now - gotoT > (gotoAltIdx == 0 ? 2000 : 1300) && inApp) {
                     // aucun resultat: recherche suivante (numero complet, nom du client, fin du numero)
                     AccessibilityNodeInfo box2 = findId(root, "searchInput", 0);
                     if (box2 != null && k != null) {
@@ -982,7 +982,7 @@ public class ScanService extends AccessibilityService {
                         gotoT = now;
                     }
                 }
-                if (now - gotoT > 5000) {
+                if (now - gotoT > (gotoAltIdx >= 2 || gotoAlts.size() > 2 && gotoAltIdx + 1 < gotoAlts.size() ? 3000 : 5000)) {
                     gotoFail("introuvable dans l'application");
                     return;
                 }
