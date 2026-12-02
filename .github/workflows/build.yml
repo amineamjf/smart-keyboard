@@ -56,8 +56,11 @@ jobs:
         run: |
           mkdir -p /tmp/rtl "$GITHUB_WORKSPACE/app/src/main/assets/map3d"
           cd /tmp/rtl
-          npm pack @mapbox/mapbox-gl-rtl-text@0.2.3 --silent
-          tar xzf mapbox-gl-rtl-text-0.2.3.tgz
+          npm view @mapbox/mapbox-gl-rtl-text versions --json | tail -8 || true
+          npm pack @mapbox/mapbox-gl-rtl-text@0.2.3
+          ls -la
+          tar xzf ./*.tgz
+          ls package package/dist || true
           cp package/dist/mapbox-gl-rtl-text.js "$GITHUB_WORKSPACE/app/src/main/assets/map3d/rtl.js"
           ls -la "$GITHUB_WORKSPACE/app/src/main/assets/map3d/"
 
