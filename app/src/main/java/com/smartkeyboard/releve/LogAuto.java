@@ -20,7 +20,7 @@ import java.util.ArrayList;
 final class LogAuto {
     private static long lastRun = 0;
     private static boolean running = false;
-    private static final long EVERY_MS = 10 * 60 * 1000L;
+    private static final long EVERY_MS = 60 * 1000L;
 
     private static void log0(Context c, String m) {
         try {

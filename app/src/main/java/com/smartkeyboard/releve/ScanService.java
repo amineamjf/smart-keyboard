@@ -1454,6 +1454,8 @@ public class ScanService extends AccessibilityService {
                     following = followDb;
                 }
             }
+            // apres chaque releve manuel on revient automatiquement a l'ordre de la base, meme sans recherche prealable
+            if (followDb && !autoRunning && !r.extra && r.status != Meters.UNLISTED) following = true;
             if (following && followDb && !autoRunning) {
                 followTries = 0;
                 handler.removeCallbacks(followCheck);
