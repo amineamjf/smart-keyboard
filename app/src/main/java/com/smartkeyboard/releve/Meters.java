@@ -930,6 +930,12 @@ public final class Meters {
                         r.photos = cell(row, cPh);
                         if (r.status == UNLISTED) r.added = "import";
                     }
+                    // une ligne qui arrive avec un "Nouvel index" est un compteur deja releve (fichier exporte puis reimporte)
+                    if (!r.newIdx.isEmpty() && r.status == NEW) {
+                        r.status = SENT;
+                        r.readAt = "?";
+                        if (r.note == null || r.note.isEmpty()) r.note = "relev\u00E9 d\u00E9j\u00E0 pr\u00E9sent dans le fichier import\u00E9";
+                    }
                     r.cols = new String[row.length];
                     for (int j = 0; j < row.length; j++) r.cols[j] = row[j] == null ? "" : row[j].trim();
                     tmpRows.add(r);
