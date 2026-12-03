@@ -30,8 +30,21 @@ final class RvBridge {
             c.startActivity(i);
             return true;
         } catch (Throwable t) {
-            Toast.makeText(c, "Smart RV 2 introuvable ou pas encore mis à jour", Toast.LENGTH_LONG).show();
-            return false;
+            // version de Smart RV 2 sans le pont: on ouvre quand meme l'application
+            try {
+                Intent l = c.getPackageManager().getLaunchIntentForPackage(PKG);
+                if (l == null) {
+                    Toast.makeText(c, "Smart RV 2 n'est pas install\u00E9", Toast.LENGTH_LONG).show();
+                    return false;
+                }
+                l.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(l);
+                Toast.makeText(c, "Smart RV 2 ouvert. Installez la version avec le pont pour pr\u00E9remplir le compteur.", Toast.LENGTH_LONG).show();
+                return true;
+            } catch (Throwable t2) {
+                Toast.makeText(c, "Impossible d'ouvrir Smart RV 2", Toast.LENGTH_LONG).show();
+                return false;
+            }
         }
     }
 }

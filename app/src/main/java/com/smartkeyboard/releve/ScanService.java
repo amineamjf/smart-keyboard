@@ -1463,7 +1463,15 @@ public class ScanService extends AccessibilityService {
                 getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("lastSent", subKey).apply();
             } catch (Exception ignored) {
             }
-            if (!r.extra && r.status != Meters.UNLISTED) setLastEntered(r);
+            if (!r.extra && r.status != Meters.UNLISTED) {
+                // compteur cherche a la main dans la meme tournee que la position suivie = simple detour:
+                // la position dans l'ordre de la base ne bouge pas (on revient ensuite au compteur attendu)
+                Meters.Row pos = lastRow();
+                boolean detour = userSearch && pos != null && pos != r
+                        && Meters.tourneeOf(pos).equals(Meters.tourneeOf(r)) && !Meters.tourneeOf(r).isEmpty();
+                if (detour) log("SUIVI: detour sur " + r.key + ", position conservee apres " + pos.key);
+                else setLastEntered(r);
+            }
             if (userSearch) {
                 userSearch = false;
                 if (!r.extra && !autoRunning) {

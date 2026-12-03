@@ -34,6 +34,15 @@ final class QuickPanel extends LinearLayout {
     private final StringBuilder nb = new StringBuilder();
     private Meters.Row sel = null;
     private boolean placeAfter = true;
+    private Meters.Row created = null;   // compteur cree depuis la saisie rapide (retire si rien n'est enregistre)
+
+    private void dropCreated() {
+        try {
+            if (created != null && created.status == Meters.UNLISTED && created.newIdx.isEmpty()) Meters.remove(created);
+        } catch (Throwable ignored) {
+        }
+        created = null;
+    }
     private boolean confirmLower = false;
 
     QuickPanel(Context c, Host host, boolean light, Meters.Row preselect) {
@@ -126,6 +135,7 @@ final class QuickPanel extends LinearLayout {
             top.addView(button("\u2039 Chercher", cCard, cText, 13, new Runnable() {
                 @Override
                 public void run() {
+                    dropCreated();
                     sel = null;
                     nb.setLength(0);
                     confirmLower = false;
@@ -136,6 +146,7 @@ final class QuickPanel extends LinearLayout {
         TextView x = button("\u2715", cCard, cText, 15, new Runnable() {
             @Override
             public void run() {
+                dropCreated();
                 host.close();
             }
         });
@@ -167,6 +178,28 @@ final class QuickPanel extends LinearLayout {
             TextView none = tv("Aucun compteur trouv\u00E9", 13, cDim, false);
             none.setPadding(dp(4), dp(10), 0, 0);
             col.addView(none, w(-1, -2, 0f));
+            final String typed = q.toString().trim();
+            if (typed.replaceAll("[^0-9A-Za-z]", "").length() >= 4) {
+                TextView mk = button("\uFF0B Ajouter \u00AB " + typed + " \u00BB et saisir l'index", cGreen, 0xFFFFFFFF, 13, new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            dropCreated();
+                            Meters.Row nr = Meters.addUnlisted(typed, "", Meters.lastTournee);
+                            created = nr;
+                            sel = nr;
+                            nb.setLength(0);
+                            confirmLower = false;
+                            placeAfter = true;
+                            rebuild();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+                LinearLayout.LayoutParams ml = w(-1, dp(44), 0f);
+                ml.setMargins(0, dp(8), 0, 0);
+                col.addView(mk, ml);
+            }
         }
         for (final Meters.Row r : rs) {
             LinearLayout card = new LinearLayout(getContext());
@@ -340,6 +373,7 @@ final class QuickPanel extends LinearLayout {
         String stamp = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.FRANCE)
                 .format(new java.util.Date());
         QuickLogic.apply(sel, nb.toString(), stamp);
+        created = null;
         host.saved("\u2713 " + sel.compteur + " : " + sel.newIdx + " enregistr\u00E9", sel, placeAfter);
     }
 
