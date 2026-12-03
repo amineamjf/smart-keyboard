@@ -509,6 +509,10 @@ public final class Meters {
         MAP.put(newKey, r);
     }
 
+    /** Informations completes lues dans l'ecran Localisation (telephone, reperage, ordre, diametre...). */
+    public static final java.util.concurrent.ConcurrentHashMap<String, String> DETAIL =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     public static Row addExtra(String display, String key) {
         Row r = new Row();
         r.compteur = display;
@@ -516,6 +520,10 @@ public final class Meters {
         r.extra = true;
         r.status = EXTRA;
         r.note = "absent du tableau";
+        // un compteur nouveau prend la tournee en cours de saisie (dernier compteur vu a l'ecran)
+        if (r.tournee.isEmpty() && lastTournee != null && !lastTournee.isEmpty()) r.tournee = lastTournee;
+        String det = DETAIL.get(key);
+        if (det != null && !det.isEmpty()) r.note += " | " + det;
         fillGaps(r, SEEN.get(key));
         ROWS.add(r);
         MAP.put(key, r);

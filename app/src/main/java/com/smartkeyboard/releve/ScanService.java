@@ -387,6 +387,7 @@ public class ScanService extends AccessibilityService {
             return "Dernier compteur introuvable dans le tableau";
         }
         Meters.ROWS.add(to + 1, r);
+        inheritTour(r, last);
         undoRow = r;
         undoIndex = from;
         saveTable(this);
@@ -409,11 +410,26 @@ public class ScanService extends AccessibilityService {
             return "ordre NON chang\u00E9: dernier compteur introuvable";
         }
         Meters.ROWS.add(to + 1, r);
+        inheritTour(r, last);
         undoRow = r;
         undoIndex = from;
         saveTable(this);
         log("DEPLACE: " + r.key + " place apres " + last.key + " (saisie rapide)");
         return "plac\u00E9 apr\u00E8s " + last.key + ", position " + (to + 2);
+    }
+
+    /** Un compteur place apres un autre et sans tournee prend la tournee du compteur qui le precede. */
+    private void inheritTour(Meters.Row r, Meters.Row before) {
+        try {
+            if (r == null || before == null) return;
+            if (!Meters.tourneeOf(r).trim().isEmpty()) return;
+            String t = Meters.tourneeOf(before).trim();
+            if (!t.isEmpty()) {
+                r.tournee = t;
+                log("TOURNEE: " + r.key + " prend la tournee " + t + " de " + before.key);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     public String undoMove() {
@@ -5391,7 +5407,9 @@ public class ScanService extends AccessibilityService {
             try {
                 AccessibilityNodeInfo root = getRootInActiveWindow();
                 if (root == null || !APP.equals(String.valueOf(root.getPackageName()))) return;
-                if (findId(root, "modelInputIdx", 0) == null) return;
+                AccessibilityNodeInfo idxField = findId(root, "modelInputIdx", 0);
+                if (idxField == null) return;
+                if (infoBusy) return;
                 String id = readMeterId(root);
                 if (!id.isEmpty()) {
                     lastMeterId = id;
@@ -5409,6 +5427,19 @@ public class ScanService extends AccessibilityService {
                             log("INFO ecran (compteur hors tableau): " + screenSummary());
                         }
                     }
+                    // compteur nouveau (hors tableau) dont le contrat manque: lecture de l'ecran Localisation
+                    try {
+                        Meters.Row rw = Meters.find(id);
+                        boolean unknown = rw == null || (rw.extra && rw.contrat.isEmpty());
+                        CharSequence ft = idxField.getText();
+                        String fs = ft == null ? "" : ft.toString().trim();
+                        boolean fieldEmpty = fs.isEmpty() || fs.equalsIgnoreCase("index");
+                        if (unknown && inf[2].isEmpty() && fieldEmpty && !infoTried.contains(id)
+                                && !autoRunning && !busy && gotoKey == null && !KeyboardService.quickOpen) {
+                            startInfoScan(id);
+                        }
+                    } catch (Throwable ignored2) {
+                    }
                 }
             } catch (Throwable ignored) {
             }
@@ -5416,6 +5447,177 @@ public class ScanService extends AccessibilityService {
     };
 
     private boolean infoLogged = false;
+
+    // ---- Lecture des informations completes d'un compteur nouveau (ecran Localisation de l'application d'origine) ----
+    private boolean infoBusy = false;
+    private int infoPhase = 0, infoArrow = 0;
+    private long infoT = 0;
+    private String infoKey = "";
+    private final java.util.HashSet<String> infoTried = new java.util.HashSet<>();
+
+    private void startInfoScan(String id) {
+        infoBusy = true;
+        infoKey = id;
+        infoPhase = 0;
+        infoArrow = 0;
+        infoT = SystemClock.uptimeMillis();
+        infoTried.add(id);
+        log("INFO CONTRAT: lecture de l'ecran Localisation pour " + id);
+        handler.post(infoStep);
+    }
+
+    private void infoEnd(String why) {
+        infoBusy = false;
+        log("INFO CONTRAT: " + why);
+    }
+
+    private final Runnable infoStep = new Runnable() {
+        @Override
+        public void run() {
+            if (!infoBusy) return;
+            try {
+                long now = SystemClock.uptimeMillis();
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                boolean inApp = root != null && APP.equals(String.valueOf(root.getPackageName()));
+                if (!inApp) {
+                    if (now - infoT > 4000) infoEnd("abandon (application d'origine non affichee)");
+                    else handler.postDelayed(this, 300);
+                    return;
+                }
+                if (infoPhase == 0) {
+                    AccessibilityNodeInfo loc = findText(root, "Localisation", 0);
+                    if (loc == null) {
+                        if (now - infoT > 4000) infoEnd("barre Localisation introuvable");
+                        else handler.postDelayed(this, 300);
+                        return;
+                    }
+                    Rect r = new Rect();
+                    loc.getBoundsInScreen(r);
+                    float fx = infoArrow == 0 ? 0.915f : (infoArrow == 1 ? 0.88f : 0.95f);
+                    infoArrow++;
+                    tapAbs(dm().widthPixels * fx, r.centerY());
+                    infoPhase = 1;
+                    infoT = now;
+                    handler.postDelayed(this, 800);
+                } else if (infoPhase == 1) {
+                    if (findText(root, "Informations contrat", 0) != null) {
+                        java.util.ArrayList<String> t = new java.util.ArrayList<>();
+                        collectTexts(root, t, 0);
+                        applyContractInfo(infoKey, t);
+                        infoPhase = 2;
+                        infoT = now;
+                        handler.postDelayed(this, 200);
+                    } else if (now - infoT > 3500) {
+                        if (infoArrow < 3) {
+                            infoPhase = 0;
+                            handler.postDelayed(this, 100);
+                        } else infoEnd("ecran Localisation non ouvert");
+                    } else handler.postDelayed(this, 300);
+                } else if (infoPhase == 2) {
+                    AccessibilityNodeInfo b = findText(root, "peux relever", 0);
+                    if (b != null) {
+                        boolean ok = tapNode(b);
+                        if (!ok) ok = clickUp(b);
+                        infoPhase = 3;
+                        infoT = now;
+                        handler.postDelayed(this, 800);
+                    } else if (now - infoT > 4000) {
+                        performGlobalAction(GLOBAL_ACTION_BACK);
+                        infoEnd("bouton 'Je peux relever le compteur' introuvable (retour arriere)");
+                    } else handler.postDelayed(this, 300);
+                } else {
+                    if (findId(root, "modelInputIdx", 0) != null) {
+                        infoEnd("termine, retour a l'ecran de saisie");
+                    } else if (now - infoT > 5000) {
+                        performGlobalAction(GLOBAL_ACTION_BACK);
+                        infoEnd("retour a la saisie non confirme (retour arriere)");
+                    } else handler.postDelayed(this, 300);
+                }
+            } catch (Throwable t) {
+                infoEnd("erreur " + t.getMessage());
+            }
+        }
+    };
+
+    /** Lit "Informations contrat n° X", l'etat, le nom, l'adresse, le telephone et les infos equipement. */
+    private void applyContractInfo(String id, java.util.ArrayList<String> t) {
+        String contrat = "", name = "", addr = "", phone = "";
+        int iC = -1, iE = -1, iEq = t.size();
+        for (int i = 0; i < t.size(); i++) {
+            String s = t.get(i).trim();
+            String n = Meters.norm(s);
+            if (iC < 0 && n.contains("INFORMATIONS CONTRAT")) {
+                iC = i;
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{4,})").matcher(s);
+                if (m.find()) contrat = m.group(1);
+            } else if (iC >= 0 && iE < 0 && n.startsWith("ETAT")) {
+                iE = i;
+            } else if (iC >= 0 && n.contains("INFORMATIONS EQUIPEMENT")) {
+                iEq = i;
+                break;
+            }
+        }
+        if (iE >= 0) {
+            java.util.ArrayList<String> L = new java.util.ArrayList<>();
+            for (int i = iE + 1; i < iEq; i++) {
+                String s = t.get(i).trim();
+                if (!s.isEmpty()) L.add(s);
+            }
+            int slash = -1;
+            for (int i = 0; i < L.size(); i++) if (L.get(i).equals("/")) {
+                slash = i;
+                break;
+            }
+            StringBuilder nb = new StringBuilder(), ab = new StringBuilder();
+            for (int i = 0; i < L.size(); i++) {
+                String s = L.get(i);
+                if (s.equals("/")) continue;
+                String digits = s.replaceAll("[^0-9]", "");
+                if (s.matches("(?:\\+?212|0)[\\s.-]?[5-7][\\d\\s.-]{7,}") && digits.length() >= 9) {
+                    phone = s;
+                    continue;
+                }
+                boolean last = i == L.size() - 1;
+                if (last && s.length() <= 3) continue;   // code type ("EA", "EP"...)
+                if (slash >= 0 ? i < slash : i == 0) {
+                    if (nb.length() > 0) nb.append(' ');
+                    nb.append(s);
+                } else {
+                    if (ab.length() > 0) ab.append(" - ");
+                    ab.append(s);
+                }
+            }
+            name = nb.toString().trim();
+            addr = ab.toString().trim();
+        }
+        StringBuilder det = new StringBuilder();
+        String[][] labs = {{"REPERAGE", "Reperage"}, {"ORDRE", "Ordre"}, {"ACCESSIBILITE", "Acces"},
+                {"DIAMETRE COMPTEUR", "Diametre"}};
+        for (int i = iEq; i + 1 < t.size(); i++) {
+            String n = Meters.norm(t.get(i));
+            for (String[] lb : labs) {
+                if (n.equals(lb[0])) {
+                    String v = t.get(i + 1).trim();
+                    if (!v.isEmpty() && v.length() < 60) det.append(det.length() > 0 ? ", " : "").append(lb[1]).append(' ').append(v);
+                }
+            }
+        }
+        if (!phone.isEmpty()) det.insert(0, "Tel " + phone + (det.length() > 0 ? ", " : ""));
+        String[] old = Meters.SEEN.get(id);
+        String oldIdx = old != null && old.length > 3 ? old[3] : "";
+        String[] inf = new String[]{name.isEmpty() && old != null ? old[0] : name,
+                addr.isEmpty() && old != null ? old[1] : addr, contrat, oldIdx};
+        Meters.SEEN.put(id, inf);
+        if (det.length() > 0) Meters.DETAIL.put(id, det.toString());
+        Meters.Row row = Meters.find(id);
+        if (row != null) {
+            Meters.fillGaps(row, inf);
+            if (det.length() > 0 && !row.note.contains(det.toString())) row.note += (row.note.isEmpty() ? "" : " | ") + det;
+            saveTable(this);
+        }
+        log("INFO CONTRAT: contrat=" + contrat + " nom=" + name + " adresse=" + addr
+                + (det.length() > 0 ? " | " + det : ""));
+    }
 
     private static final String[] L_NAME = {"NOM", "CLIENT", "NOM CLIENT", "NOM DU CLIENT", "TITULAIRE"};
     private static final String[] L_ADDR = {"ADRESSE", "ADR", "RUE"};

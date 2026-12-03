@@ -157,6 +157,10 @@ final class QuickLogic {
     /** Enregistre dans le tableau seulement (jamais dans l'application d'origine): a transmettre a la main. */
     static void apply(Meters.Row r, String newIdx, String stamp) {
         r.newIdx = Meters.cleanNumber(digits(newIdx));
+        try {   // saisie rapide: sans tournee, on prend celle de l'ecran de saisie en cours
+            if (Meters.tourneeOf(r).trim().isEmpty() && !Meters.lastTournee.isEmpty()) r.tournee = Meters.lastTournee;
+        } catch (Throwable ignored) {
+        }
         r.status = Meters.NODATA;
         r.note = Meters.OFFAPP + " " + stamp + " (saisie rapide)";
     }
