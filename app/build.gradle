@@ -2,6 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
+def runNo = Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+
 android {
     namespace 'com.smartkeyboard.releve'
     compileSdk 34
@@ -10,7 +12,7 @@ android {
         applicationId 'com.smartkeyboard.releve'
         minSdk 26
         targetSdk 34
-        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+        versionCode runNo
         versionName '1.0'
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
