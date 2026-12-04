@@ -12,6 +12,22 @@ final class RvBridge {
     private RvBridge() {
     }
 
+    /** Ouvre simplement Smart RV2. */
+    static boolean openOnly(Context c) {
+        try {
+            Intent l = c.getPackageManager().getLaunchIntentForPackage(PKG);
+            if (l == null) {
+                Toast.makeText(c, "Smart RV 2 n'est pas install\u00E9", Toast.LENGTH_LONG).show();
+                return false;
+            }
+            l.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(l);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** Ouvre RV2 sur un numero tape (compteur inconnu partout). */
     static boolean sendRaw(Context c, String meter) {
         Meters.Row r = new Meters.Row();

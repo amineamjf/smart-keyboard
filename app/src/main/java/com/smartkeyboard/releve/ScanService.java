@@ -5392,6 +5392,14 @@ public class ScanService extends AccessibilityService {
 
     /** Numero du compteur affiche dans l'application d'origine (dernier lu). */
     public String currentMeterId() {
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root != null && APP.equals(String.valueOf(root.getPackageName()))) {
+                String live = readMeterId(root);
+                if (live != null && !live.isEmpty()) return live;
+            }
+        } catch (Throwable ignored) {
+        }
         return lastMeterId == null ? "" : lastMeterId;
     }
     private long lastMeterT = 0;

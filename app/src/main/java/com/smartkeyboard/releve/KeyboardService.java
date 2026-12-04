@@ -1349,7 +1349,8 @@ public class KeyboardService extends InputMethodService {
             ScanService ss = ScanService.instance;
             String id = ss == null ? "" : ss.currentMeterId();
             if (id.isEmpty()) {
-                Toast.makeText(this, "Ouvrez d'abord un compteur dans l'application", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Smart RV2", Toast.LENGTH_SHORT).show();
+                RvBridge.openOnly(this);
                 return;
             }
             Meters.Row cur = Meters.find(id);
@@ -1386,7 +1387,7 @@ public class KeyboardService extends InputMethodService {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             setInputView(buildLetters());
         });
-        bar.addView(dots, new LinearLayout.LayoutParams(dp(96), dp(20)));
+        bar.addView(dots, new LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.MATCH_PARENT));
         // petite icone de recherche: saisie rapide d'un compteur du tableau
         LinearLayout sb = new LinearLayout(this);
         sb.setGravity(Gravity.CENTER);
@@ -1396,11 +1397,11 @@ public class KeyboardService extends InputMethodService {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             setInputView(buildQuick(null));
         });
-        bar.addView(sb, new LinearLayout.LayoutParams(dp(56), dp(20)));
+        bar.addView(sb, new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.MATCH_PARENT));
         // raccourci Smart RV2: ouvre la carte du compteur affiche dans l'application d'origine
         TextView rvb = new TextView(this);
         rvb.setText("RV2");
-        rvb.setTextSize(11);
+        rvb.setTextSize(13);
         rvb.setGravity(Gravity.CENTER);
         rvb.setTypeface(null, android.graphics.Typeface.BOLD);
         rvb.setTextColor((C_TEXT & 0x00FFFFFF) | 0xCC000000);
@@ -1408,9 +1409,9 @@ public class KeyboardService extends InputMethodService {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             openRv2();
         });
-        bar.addView(rvb, new LinearLayout.LayoutParams(dp(56), dp(20)));
+        bar.addView(rvb, new LinearLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.MATCH_PARENT));
         box.addView(bar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(20)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(32)));
         return box;
     }
 
