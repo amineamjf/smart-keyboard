@@ -1343,6 +1343,24 @@ public class KeyboardService extends InputMethodService {
         return typeKb;
     }
 
+    /** Ouvre Smart RV2 sur la carte du compteur affiche dans l'application d'origine. */
+    private void openRv2() {
+        try {
+            ScanService ss = ScanService.instance;
+            String id = ss == null ? "" : ss.currentMeterId();
+            if (id.isEmpty()) {
+                Toast.makeText(this, "Ouvrez d'abord un compteur dans l'application", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Meters.Row cur = Meters.find(id);
+            Toast.makeText(this, "Smart RV2 : " + id, Toast.LENGTH_SHORT).show();
+            if (cur != null) RvBridge.send(this, cur);
+            else RvBridge.sendRaw(this, id);
+        } catch (Throwable t) {
+            Toast.makeText(this, "RV2 : " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
     private View buildMain() {
         quickOpen = false;
         typeMode = false;
@@ -1388,12 +1406,7 @@ public class KeyboardService extends InputMethodService {
         rvb.setTextColor((C_TEXT & 0x00FFFFFF) | 0xCC000000);
         rvb.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            ScanService ss = ScanService.instance;
-            String id = ss == null ? "" : ss.currentMeterId();
-            Meters.Row cur = id.isEmpty() ? null : Meters.find(id);
-            if (cur != null) RvBridge.send(this, cur);
-            else if (!id.isEmpty()) RvBridge.sendRaw(this, id);
-            else Toast.makeText(this, "Ouvrez d'abord un compteur dans l'application", Toast.LENGTH_SHORT).show();
+            openRv2();
         });
         bar.addView(rvb, new LinearLayout.LayoutParams(dp(56), dp(20)));
         box.addView(bar, new LinearLayout.LayoutParams(
@@ -1590,9 +1603,15 @@ public class KeyboardService extends InputMethodService {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Bouton libre pour plus tard (aucune action pour l'instant)
-        right.addView(makeKey("ABC\nFR / \u0639", C_LIGHT, C_LIGHT_SH, C_TEXT, 12,
+        LinearLayout lrow = new LinearLayout(this);
+        lrow.setOrientation(LinearLayout.HORIZONTAL);
+        lrow.addView(makeKey("ABC\nFR / \u0639", C_LIGHT, C_LIGHT_SH, C_TEXT, 12,
                 () -> setInputView(buildLetters())),
-                lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        lrow.addView(makeKey("RV2\n\u2197", 0xFF7C3AED, 0xFF5B21B6, 0xFFFFFFFF, 13, () -> openRv2()),
+                lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        right.addView(lrow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         root.addView(left, new LinearLayout.LayoutParams(0, totalH, 3f));
         root.addView(right, new LinearLayout.LayoutParams(0, totalH, 1.35f));
