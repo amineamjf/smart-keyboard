@@ -24,6 +24,10 @@ final class QuickPanel extends LinearLayout {
         /** Apres enregistrement: message a afficher puis retour au clavier. */
         void saved(String msg, Meters.Row r, boolean placeAfterLast);
 
+        void photo(Meters.Row r);
+
+        void rv2(Meters.Row r, String typed);
+
         void openInApp(String key);
     }
 
@@ -199,6 +203,15 @@ final class QuickPanel extends LinearLayout {
                 LinearLayout.LayoutParams ml = w(-1, dp(44), 0f);
                 ml.setMargins(0, dp(8), 0, 0);
                 col.addView(mk, ml);
+                TextView rvn = button("Ouvrir \u00AB " + typed + " \u00BB dans Smart RV2", cCard, cText, 12, new Runnable() {
+                    @Override
+                    public void run() {
+                        host.rv2(null, typed);
+                    }
+                });
+                LinearLayout.LayoutParams rn = w(-1, dp(38), 0f);
+                rn.setMargins(0, dp(6), 0, 0);
+                col.addView(rvn, rn);
             }
         }
         for (final Meters.Row r : rs) {
@@ -329,15 +342,25 @@ final class QuickPanel extends LinearLayout {
             open.setBackground(og);
             glow(open, true);
         }
-        if (Meters.isOffApp(sel) && st != QuickLogic.S_CLOSED) {
+        {
             final Meters.Row rr = sel;
-            TextView rv = button("RV2 \uD83D\uDCF7", cCard, cText, 12, new Runnable() {
+            int np = rr.photos.isEmpty() ? 0 : rr.photos.split(";").length;
+            TextView cam = button("\uD83D\uDCF7" + (np > 0 ? " " + np : ""), cCard, cText, 13, new Runnable() {
                 @Override
                 public void run() {
-                    RvBridge.send(getContext(), rr);
+                    host.photo(rr);
                 }
             });
-            LinearLayout.LayoutParams rl = w(dp(70), -1, 0f);
+            LinearLayout.LayoutParams cl = w(dp(56), -1, 0f);
+            cl.setMargins(dp(6), 0, 0, 0);
+            acts.addView(cam, cl);
+            TextView rv = button("RV2", cCard, cText, 12, new Runnable() {
+                @Override
+                public void run() {
+                    host.rv2(rr, null);
+                }
+            });
+            LinearLayout.LayoutParams rl = w(dp(52), -1, 0f);
             rl.setMargins(dp(6), 0, 0, 0);
             acts.addView(rv, rl);
         }

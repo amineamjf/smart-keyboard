@@ -1379,6 +1379,23 @@ public class KeyboardService extends InputMethodService {
             setInputView(buildQuick(null));
         });
         bar.addView(sb, new LinearLayout.LayoutParams(dp(56), dp(20)));
+        // raccourci Smart RV2: ouvre la carte du compteur affiche dans l'application d'origine
+        TextView rvb = new TextView(this);
+        rvb.setText("RV2");
+        rvb.setTextSize(11);
+        rvb.setGravity(Gravity.CENTER);
+        rvb.setTypeface(null, android.graphics.Typeface.BOLD);
+        rvb.setTextColor((C_TEXT & 0x00FFFFFF) | 0xCC000000);
+        rvb.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            ScanService ss = ScanService.instance;
+            String id = ss == null ? "" : ss.currentMeterId();
+            Meters.Row cur = id.isEmpty() ? null : Meters.find(id);
+            if (cur != null) RvBridge.send(this, cur);
+            else if (!id.isEmpty()) RvBridge.sendRaw(this, id);
+            else Toast.makeText(this, "Ouvrez d'abord un compteur dans l'application", Toast.LENGTH_SHORT).show();
+        });
+        bar.addView(rvb, new LinearLayout.LayoutParams(dp(56), dp(20)));
         box.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(20)));
         return box;
@@ -1412,6 +1429,26 @@ public class KeyboardService extends InputMethodService {
             ScanService.saveTable(KeyboardService.this);
             Toast.makeText(KeyboardService.this, msg + extra, Toast.LENGTH_LONG).show();
             setInputView(buildMain());
+        }
+
+        @Override
+        public void photo(Meters.Row r) {
+            try {
+                if (r == null) return;
+                Intent i = new Intent(KeyboardService.this, CaptureActivity.class);
+                i.putExtra(CaptureActivity.EXTRA_KEY, r.key);
+                i.putExtra(CaptureActivity.EXTRA_NAME, r.compteur);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Throwable t) {
+                Toast.makeText(KeyboardService.this, "Appareil photo indisponible", Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        @Override
+        public void rv2(Meters.Row r, String typed) {
+            if (r != null) RvBridge.send(KeyboardService.this, r);
+            else RvBridge.sendRaw(KeyboardService.this, typed);
         }
 
         @Override

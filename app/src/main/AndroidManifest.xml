@@ -91,6 +91,12 @@
                 android:resource="@xml/method" />
         </service>
 
+        <activity
+            android:name=".CaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <provider
             android:name=".ShareProvider"
             android:authorities="com.smartkeyboard.releve.share"

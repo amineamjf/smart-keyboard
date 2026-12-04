@@ -5389,6 +5389,11 @@ public class ScanService extends AccessibilityService {
     // ---------- Photos prises a la main ----------
 
     private String lastMeterId = "";
+
+    /** Numero du compteur affiche dans l'application d'origine (dernier lu). */
+    public String currentMeterId() {
+        return lastMeterId == null ? "" : lastMeterId;
+    }
     private long lastMeterT = 0;
     private boolean trackPending = false;
     private long trackLast = 0;

@@ -12,10 +12,22 @@ final class RvBridge {
     private RvBridge() {
     }
 
+    /** Ouvre RV2 sur un numero tape (compteur inconnu partout). */
+    static boolean sendRaw(Context c, String meter) {
+        Meters.Row r = new Meters.Row();
+        r.compteur = meter == null ? "" : meter.trim();
+        r.key = Meters.key(r.compteur);
+        return send(c, r);
+    }
+
     static boolean send(Context c, Meters.Row r) {
         try {
             if (r == null) return false;
-            String[] g = Meters.gpsOf(r);
+            String[] g = null;
+            try {
+                g = Meters.gpsOf(r);
+            } catch (Throwable ignored) {
+            }
             Uri.Builder b = new Uri.Builder().scheme("smartrv").authority("kb").appendPath("new")
                     .appendQueryParameter("meter", r.compteur.isEmpty() ? r.key : r.compteur)
                     .appendQueryParameter("contract", r.contrat)
