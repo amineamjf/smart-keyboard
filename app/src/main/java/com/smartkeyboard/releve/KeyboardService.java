@@ -52,7 +52,9 @@ public class KeyboardService extends InputMethodService {
     // Bandeau (compteur + ancien index) au-dessus du clavier
     public static boolean stripOn = true;
     public static boolean showOld = true, showNew = true, showNum = true;
-    private LinearLayout strip;
+    private LinearLayout strip, stripBox, stTop, stBar;
+    private View stDot, stFill, stRest;
+    private TextView stTour, stCount;
     private TextView stMsg;
     private LinearLayout cOld, cNum, cNew;
     private TextView tOldL, tOldV, tNumL, tNumV, tNewL, tNewV;
@@ -76,6 +78,7 @@ public class KeyboardService extends InputMethodService {
     private int C_BG, C_KEY, C_KEY_SH, C_DARK, C_DARK_SH, C_TEXT, C_LIGHT, C_LIGHT_SH;
     private int C_GREEN, C_GREEN_SH, C_TEAL, C_TEAL_SH, C_RED, C_RED_SH, C_AMBER, C_AMBER_SH;
     private int C_STRIP_BG, C_STRIP_TXT, C_OLD, C_EDGE;
+    private int T_CARD, T_VAL, T_OLDTX, T_NEWTX, T_HERO, T_HEROTX, T_HEROEDGE, T_WARN, T_WARNTX, T_BLUE, T_GREEN, T_BAD, T_SUSTX, T_MUT, T_EDGE2;
     private int S_NUM_BG, S_NUM_TX, S_NUM_ED, S_OLD_BG, S_OLD_TX, S_NEW_BG, S_NEW_TX, S_SUS_BG, S_SUS_TX;
     public static boolean discreet = false;
 
@@ -93,6 +96,11 @@ public class KeyboardService extends InputMethodService {
             S_OLD_BG = 0xFF2563EB; S_OLD_TX = 0xFFFFFFFF;
             S_NEW_BG = 0xFF16A34A; S_NEW_TX = 0xFFFFFFFF;
             S_SUS_BG = 0xFFF59E0B; S_SUS_TX = 0xFF1F1200;
+            C_STRIP_BG = 0xFFEEF1F7;
+            T_CARD = 0xFFFFFFFF; T_VAL = 0xFF0F1A33; T_OLDTX = 0xFF0A3AA6; T_NEWTX = 0xFF0A5A2A;
+            T_HERO = 0xFFFFFFFF; T_HEROTX = 0xFF0B1226; T_HEROEDGE = 0xFF0B1226;
+            T_WARN = 0xFFFFE0B3; T_WARNTX = 0xFF4F2600; T_BLUE = 0xFF2F6BFF; T_GREEN = 0xFF1FA34A;
+            T_BAD = 0xFFD32F2F; T_SUSTX = 0xFFB45F00; T_MUT = 0xFF3F4B66; T_EDGE2 = 0xFFC3CCDD;
         } else {
             C_BG = 0xFF17181A; C_KEY = 0xFF38393D; C_KEY_SH = 0xFF2B2C2F;
             C_DARK = 0xFF2A2B2E; C_DARK_SH = 0xFF202124; C_TEXT = 0xFFF1F1F4;
@@ -106,6 +114,11 @@ public class KeyboardService extends InputMethodService {
             S_OLD_BG = 0xFF2563EB; S_OLD_TX = 0xFFFFFFFF;
             S_NEW_BG = 0xFF1FA34A; S_NEW_TX = 0xFFFFFFFF;
             S_SUS_BG = 0xFFF59E0B; S_SUS_TX = 0xFF1F1200;
+            C_STRIP_BG = 0xFF12141A;
+            T_CARD = 0xFF1E222B; T_VAL = 0xFFF5F7FB; T_OLDTX = 0xFFCFE0FF; T_NEWTX = 0xFFCDF6DD;
+            T_HERO = 0xFF26304D; T_HEROTX = 0xFFFFFFFF; T_HEROEDGE = 0xFF4A5A86;
+            T_WARN = 0xFF5E3C0B; T_WARNTX = 0xFFFFE5BE; T_BLUE = 0xFF5B93FF; T_GREEN = 0xFF34D27B;
+            T_BAD = 0xFFFF6B6B; T_SUSTX = 0xFFFFC76B; T_MUT = 0xFFBAC3D6; T_EDGE2 = 0xFF343B4B;
         }
     }
 
@@ -330,15 +343,39 @@ public class KeyboardService extends InputMethodService {
                 Math.min(255, android.graphics.Color.red(c) + (255 - android.graphics.Color.red(c)) / 5),
                 Math.min(255, android.graphics.Color.green(c) + (255 - android.graphics.Color.green(c)) / 5),
                 Math.min(255, android.graphics.Color.blue(c) + (255 - android.graphics.Color.blue(c)) / 5));
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, c});
-        g.setCornerRadius(dp(10));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(c);
+        g.setCornerRadius(dp(16));
+        return g;
+    }
+
+    /** Tuile du bandeau: fond de carte, barre coloree arrondie en haut (bleu ancien, vert nouveau, rouge/orange alerte). */
+    private android.graphics.drawable.Drawable tileBg(int fill, int accent) {
+        GradientDrawable a = new GradientDrawable();
+        a.setColor(accent);
+        a.setCornerRadius(dp(16));
+        GradientDrawable f = new GradientDrawable();
+        f.setColor(fill);
+        f.setCornerRadius(dp(14));
+        android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{a, f});
+        ld.setLayerInset(1, dp(1.5f), dp(5), dp(1.5f), dp(1.5f));
+        return ld;
+    }
+
+    /** Bloc central du numero: carte claire cerclee (jour) ou bleu nuit (nuit), toujours a fort contraste. */
+    private GradientDrawable heroBg(int fill, int stroke, float strokeDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(16));
+        if (stroke != 0) g.setStroke(dp(strokeDp), stroke);
         return g;
     }
 
     private GradientDrawable cellBgFlat(int c, int edge) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(c);
-        g.setCornerRadius(dp(10));
+        g.setCornerRadius(dp(16));
         if (edge != 0) g.setStroke(dp(1.5f), edge);
         return g;
     }
@@ -347,7 +384,9 @@ public class KeyboardService extends InputMethodService {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER);
-        lab.setTextSize(8);
+        lab.setTextSize(9);
+        lab.setTypeface(Typeface.DEFAULT_BOLD);
+        if (android.os.Build.VERSION.SDK_INT >= 21) lab.setLetterSpacing(0.08f);
         lab.setSingleLine(true);
         lab.setGravity(Gravity.CENTER);
         val.setTypeface(Typeface.DEFAULT_BOLD);
@@ -362,10 +401,49 @@ public class KeyboardService extends InputMethodService {
     }
 
     private void buildStrip() {
+        stripBox = new LinearLayout(this);
+        stripBox.setOrientation(LinearLayout.VERTICAL);
+        stripBox.setBackgroundColor(C_STRIP_BG);
+        stripBox.setPadding(dp(4), dp(3), dp(4), dp(3));
+        // ligne d'etat fine: tournee + progression, ou alerte (saute / hors limites)
+        stTop = new LinearLayout(this);
+        stTop.setOrientation(LinearLayout.HORIZONTAL);
+        stTop.setGravity(Gravity.CENTER_VERTICAL);
+        stTop.setPadding(dp(8), 0, dp(8), 0);
+        stDot = new View(this);
+        stTour = new TextView(this);
+        stTour.setTextSize(11);
+        stTour.setTypeface(Typeface.DEFAULT_BOLD);
+        stTour.setSingleLine(true);
+        stTour.setIncludeFontPadding(false);
+        stTour.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        stBar = new LinearLayout(this);
+        stBar.setOrientation(LinearLayout.HORIZONTAL);
+        stFill = new View(this);
+        stRest = new View(this);
+        stBar.addView(stFill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        stBar.addView(stRest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        stCount = new TextView(this);
+        stCount.setTextSize(11);
+        stCount.setTypeface(Typeface.DEFAULT_BOLD);
+        stCount.setSingleLine(true);
+        stCount.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams dl0 = new LinearLayout.LayoutParams(dp(8), dp(8));
+        dl0.rightMargin = dp(6);
+        stTop.addView(stDot, dl0);
+        stTop.addView(stTour, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams bl0 = new LinearLayout.LayoutParams(0, dp(5), 1f);
+        bl0.leftMargin = dp(8);
+        bl0.rightMargin = dp(8);
+        stTop.addView(stBar, bl0);
+        stTop.addView(stCount, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        stTop.setOnClickListener(v -> {
+            if (!dAlert.isEmpty()) gotoAlertMeter();
+        });
+        stripBox.addView(stTop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_TOP_DP)));
         strip = new LinearLayout(this);
         strip.setOrientation(LinearLayout.HORIZONTAL);
-        strip.setBackgroundColor(C_STRIP_BG);
-        strip.setPadding(dp(4), dp(3), dp(4), dp(3));
+        stripBox.addView(strip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         stMsg = new TextView(this);
         stMsg.setTextColor(C_STRIP_TXT);
@@ -384,8 +462,8 @@ public class KeyboardService extends InputMethodService {
         cOld = makeCell(tOldL, tOldV);
         cNum = makeCell(tNumL, tNumV);
         cNew = makeCell(tNewL, tNewV);
-        cOld.setBackground(cellBg(S_OLD_BG, 0));
-        cNum.setBackground(cellBg(S_NUM_BG, 0));
+        cOld.setBackground(tileBg(T_CARD, T_BLUE));
+        cNum.setBackground(heroBg(T_HERO, T_HEROEDGE, 2.5f));
         cNum.setOnClickListener(v -> gotoAlertMeter());
         // glisser le doigt sur le bandeau (droite ou gauche) = meme glissade dans l'application
         android.view.View.OnTouchListener sw = new android.view.View.OnTouchListener() {
@@ -422,11 +500,16 @@ public class KeyboardService extends InputMethodService {
         cNum.setOnTouchListener(sw);
         cOld.setOnTouchListener(sw);
         cNew.setOnTouchListener(sw);
-        tOldL.setTextColor(S_OLD_TX);
-        tOldV.setTextColor(S_OLD_TX);
-        tNumL.setTextColor(S_NUM_TX);
-        tNumV.setTextColor(S_NUM_TX);
+        tOldL.setTextColor(T_OLDTX);
+        tOldV.setTextColor(T_VAL);
+        tNumL.setTextColor(T_HEROTX);
+        tNumV.setTextColor(T_HEROTX);
         tOldV.setTextSize(20);
+        tOldV.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        tNewV.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        cNew.setBackground(tileBg(T_CARD, T_GREEN));
+        tNewL.setTextColor(T_NEWTX);
+        tNewV.setTextColor(T_VAL);
         // chiffres plus etroits: le numero du compteur peut etre plus grand dans la meme largeur
         tNumV.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
 
@@ -452,8 +535,7 @@ public class KeyboardService extends InputMethodService {
                 new int[]{0xFFFFA726, 0xFFF57C00});
         cg.setCornerRadius(dp(22));
         cCam.setBackground(cg);
-        cCam.addView(tCam, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        cCam.addView(new OptUi.Icon(this, OptUi.CAMERA, 0xFFFFFFFF), new LinearLayout.LayoutParams(dp(26), dp(26)));
         cCam.setOnClickListener(v -> {
             if (ScanService.instance != null) ScanService.instance.openCameraNow();
         });
@@ -500,19 +582,22 @@ public class KeyboardService extends InputMethodService {
                 getResources().getDisplayMetrics());
     }
 
-    private static final int STRIP_H_DP = 54;
+    private static final int STRIP_TOP_DP = 17;
+    private static final int STRIP_H_DP = 17 + 62;
 
     private int oldW = 0, newW = 0;
 
-    /** Largeur d'une cellule ancien/nouveau: juste ce qu'il faut pour le nombre (9 a 15 mm). */
+    private float cellH() {
+        return dp(STRIP_H_DP - STRIP_TOP_DP) - dp(6) - dp(3);
+    }
+
+    /** Largeur d'une cellule ancien/nouveau: juste ce qu'il faut pour le nombre (74 a 106 dp). */
     private int sideWidth(String text) {
-        float cellH = dp(STRIP_H_DP) - dp(6) - dp(3);
-        float px = Math.min(cellH / 1.18f, dp(26));
         android.graphics.Paint pt = new android.graphics.Paint();
-        pt.setTypeface(Typeface.DEFAULT_BOLD);
-        pt.setTextSize(px);
-        int w = (int) Math.ceil(pt.measureText(text)) + dp(14);
-        return Math.max(mm(9), Math.min(mm(15), w));
+        pt.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        pt.setTextSize(dp(28));
+        int w = (int) Math.ceil(pt.measureText(text)) + dp(18);
+        return Math.max(dp(74), Math.min(dp(106), w));
     }
 
     private void applyWidth(View cell, int w) {
@@ -554,10 +639,9 @@ public class KeyboardService extends InputMethodService {
 
     private void fitNumber() {
         float total = getResources().getDisplayMetrics().widthPixels - dp(8);
-        float avail = total - (sOld() ? oldW + dp(3) : 0) - (sNew() ? newW + dp(3) : 0) - dp(4) - (btnFloat != null ? mm(3) + dp(3) : 0);
-        float cellH = dp(STRIP_H_DP) - dp(6) - dp(3);
+        float avail = total - (sOld() ? oldW + dp(5) : 0) - (sNew() ? newW + dp(5) : 0) - dp(24) - (btnFloat != null ? mm(3) + dp(3) : 0);
         float labH = tNumL.getVisibility() == View.VISIBLE ? tNumL.getTextSize() * 1.3f : 0f;
-        float px = Math.max(dp(14), (cellH - labH) / 1.18f);
+        float px = Math.min(dp(46), Math.max(dp(14), (cellH() - labH - dp(4)) / 1.1f));
         android.graphics.Paint pt = new android.graphics.Paint(tNumV.getPaint());
         float min = dp(12);
         while (px > min) {
@@ -568,14 +652,12 @@ public class KeyboardService extends InputMethodService {
         tNumV.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
     }
 
-    /** Ancien / nouveau index: tient dans 1 cm de large, avec la hauteur du bandeau. */
+    /** Ancien / nouveau index: grosse police condensee sous le libelle, tient dans la tuile. */
     private void fitSide(TextView tv, String text, int cellW) {
-        float avail = cellW - dp(4);
-        float cellH = dp(STRIP_H_DP) - dp(6) - dp(3);
-        float labH = 0f;
-        float px = Math.min((cellH - labH) / 1.18f, dp(26));
+        float avail = cellW - dp(12);
+        float px = Math.min((cellH() - dp(5) - dp(12) - dp(4)) / 1.1f, dp(28));
         android.graphics.Paint pt = new android.graphics.Paint(tv.getPaint());
-        float min = dp(9);
+        float min = dp(11);
         while (px > min) {
             pt.setTextSize(px);
             if (pt.measureText(text) <= avail) break;
@@ -648,17 +730,21 @@ public class KeyboardService extends InputMethodService {
                 cNum.setVisibility(View.GONE);
                 cNew.setVisibility(View.GONE);
                 if (cCam != null) cCam.setVisibility(View.GONE);
+                if (stTop != null) stTop.setVisibility(View.GONE);
                 stMsg.setVisibility(View.VISIBLE);
+                stMsg.setBackground(tileBg(T_CARD, T_EDGE2));
+                stMsg.setTextColor(T_VAL);
                 stMsg.setText(flash ? flashMsg : (stripText.isEmpty() ? "-" : stripText));
                 stopGlow();
                 return;
             }
             stMsg.setVisibility(View.GONE);
+            if (stTop != null) stTop.setVisibility(View.VISIBLE);
 
             boolean alert = !dAlert.isEmpty();
             if (!alert || flash) stopGlow();
             boolean cam = !alert && camHint;
-            tNumL.setTextSize(alert || flash ? 11 : 9);
+            boolean noteOn = flash || !dNote.isEmpty();
             boolean numFloats = FloatCards.covers(FloatCards.NUM) && dNote.isEmpty();
             cNum.setVisibility((showNum && !numFloats) || (alert && !FloatCards.covers(FloatCards.NUM)) || flash ? View.VISIBLE : View.GONE);
             if (cCam != null) {
@@ -674,53 +760,119 @@ public class KeyboardService extends InputMethodService {
                     cCam.setAlpha(1f);
                 }
             }
+            tNumL.setTextSize(10);
             if (flash) {
                 tNumL.setText(flashMsg);
-                cNum.setBackground(cellBg(S_NEW_BG, 0));
-                tNumL.setTextColor(S_NEW_TX);
-                tNumV.setTextColor(S_NEW_TX);
+                cNum.setBackground(heroBg(0xFF15803D, 0, 0));
+                tNumL.setTextColor(0xFFFFFFFF);
+                tNumV.setTextColor(0xFFFFFFFF);
             } else if (alert) {
-                tNumL.setText("\u26A0 SAUT\u00C9: " + dAlert + "  (toucher)");
-                tNumL.setTextColor(0xFF4A2200);
-                tNumV.setTextColor(0xFF4A2200);
+                tNumL.setText("");
+                cNum.setBackground(heroBg(T_WARN, 0xFFF59E0B, 3f));
+                tNumV.setTextColor(T_WARNTX);
                 startGlow();
             } else {
                 tNumL.setText(dNote);
-                cNum.setBackground(cellBg(S_NUM_BG, 0));
-                tNumL.setTextColor(S_NUM_TX);
-                tNumV.setTextColor(S_NUM_TX);
+                cNum.setBackground(heroBg(T_HERO, T_HEROEDGE, 2.5f));
+                tNumL.setTextColor(T_HEROTX);
+                tNumV.setTextColor(T_HEROTX);
             }
-            tNumL.setVisibility((alert || flash || !dNote.isEmpty()) ? View.VISIBLE : View.GONE);
-            tOldL.setVisibility(View.GONE);
-            tNewL.setVisibility(View.GONE);
+            tNumL.setVisibility(flash || (!alert && !dNote.isEmpty()) ? View.VISIBLE : View.GONE);
+            tOldL.setVisibility(View.VISIBLE);
+            tNewL.setVisibility(View.VISIBLE);
             tNumV.setText(dNum);
             oldW = sOld() ? sideWidth(dOld.isEmpty() ? "-" : dOld) : 0;
             newW = sNew() ? sideWidth(dNew.isEmpty() ? "-" : dNew) : 0;
-            applyWidth(cOld, oldW > 0 ? oldW : mm(9));
-            applyWidth(cNew, newW > 0 ? newW : mm(9));
+            applyWidth(cOld, oldW > 0 ? oldW : dp(74));
+            applyWidth(cNew, newW > 0 ? newW : dp(74));
             fitNumber();
 
             cOld.setVisibility(sOld() ? View.VISIBLE : View.GONE);
-            tOldL.setText("Ancien");
-            cOld.setBackground(cellBg(oldFlag == 2 ? 0xFFD32F2F : oldFlag == 1 ? S_SUS_BG : S_OLD_BG, 0));
-            int otc = oldFlag == 2 ? 0xFFFFFFFF : oldFlag == 1 ? S_SUS_TX : S_OLD_TX;
-            tOldV.setTextColor(otc);
+            tOldL.setText("ANCIEN" + (oldFlag == 2 ? " \u26A0" : ""));
+            int oAcc = oldFlag == 2 ? T_BAD : oldFlag == 1 ? 0xFFF59E0B : T_BLUE;
+            cOld.setBackground(tileBg(T_CARD, oAcc));
+            tOldL.setTextColor(oldFlag == 2 ? T_BAD : oldFlag == 1 ? T_SUSTX : T_OLDTX);
+            tOldV.setTextColor(T_VAL);
             tOldV.setText(dOld.isEmpty() ? "-" : dOld);
             fitSide(tOldV, dOld.isEmpty() ? "-" : dOld, oldW);
 
             cNew.setVisibility(sNew() ? View.VISIBLE : View.GONE);
-            cNew.setBackground(cellBg(dSus ? S_SUS_BG : S_NEW_BG, 0));
-            int tc = dSus ? S_SUS_TX : S_NEW_TX;
-            tNewL.setTextColor(tc);
-            tNewV.setTextColor(tc);
-            tNewL.setText(dSus ? "Nouveau \u26A0" : "Nouveau");
+            cNew.setBackground(tileBg(T_CARD, dSus ? 0xFFF59E0B : T_GREEN));
+            tNewL.setTextColor(dSus ? T_SUSTX : T_NEWTX);
+            tNewV.setTextColor(T_VAL);
+            tNewL.setText(dSus ? "NOUVEAU \u26A0" : "NOUVEAU");
             tNewV.setText(dNew.isEmpty() ? "-" : dNew);
             fitSide(tNewV, dNew.isEmpty() ? "-" : dNew, newW);
+            renderTop(alert, cam);
             FloatCards.update(dOld, dNew, oldFlag, dSus);
             FloatCards.updateNum(alert && !flash ? dAlert : dNum, alert && !flash);
         } catch (Throwable t) {
             // l'affichage ne doit jamais faire planter le clavier
         }
+    }
+
+    private static GradientDrawable pill(int c, float rDp, float density) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(c);
+        g.setCornerRadius(rDp * density);
+        return g;
+    }
+
+    /** Ligne d'etat du haut: tournee + progression (lus / total), ou alerte saute / hors limites. */
+    private void renderTop(boolean alert, boolean cam) {
+        if (stTop == null) return;
+        float dn = getResources().getDisplayMetrics().density;
+        if (alert || cam) {
+            int bg = alert ? T_WARN : T_BAD;
+            int fg = alert ? T_WARNTX : (lightTheme ? 0xFFFFFFFF : 0xFF1A0000);
+            stTop.setBackground(pill(bg, 10, dn));
+            stDot.setVisibility(View.GONE);
+            stBar.setVisibility(View.GONE);
+            stCount.setVisibility(View.GONE);
+            stTour.setTextColor(fg);
+            stTour.setText(alert ? "\u26A0 SAUT\u00C9 : " + dAlert + "  \u2022 toucher pour y aller"
+                    : "\u26A0 Valeur hors limites \u2022 photo requise");
+            stTour.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            return;
+        }
+        stTop.setBackground(null);
+        stTour.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        stTour.setTextColor(T_VAL);
+        stCount.setTextColor(T_MUT);
+        stDot.setVisibility(View.VISIBLE);
+        Meters.Row r = null;
+        try {
+            r = Meters.find(dNum);
+            if (r == null) r = Meters.find(Meters.key(dNum));
+        } catch (Throwable ignored) {
+        }
+        String tour = r == null ? "" : Meters.tourneeOf(r);
+        if (r == null || tour == null || tour.isEmpty()) {
+            stDot.setBackground(pill(r == null ? 0xFFF59E0B : T_GREEN, 4, dn));
+            stTour.setText(r == null ? "Hors tableau" : (dNote.isEmpty() ? "Compteur" : dNote));
+            stBar.setVisibility(View.GONE);
+            stCount.setVisibility(View.GONE);
+            return;
+        }
+        int total = 0, done = 0;
+        for (Meters.Row x : Meters.ROWS) {
+            if (!tour.equals(Meters.tourneeOf(x))) continue;
+            total++;
+            if (!x.newIdx.isEmpty() || x.status == Meters.SENT) done++;
+        }
+        stDot.setBackground(pill(T_GREEN, 4, dn));
+        stTour.setText(tour);
+        stBar.setBackground(pill(T_EDGE2, 3, dn));
+        stFill.setBackground(pill(T_BLUE, 3, dn));
+        LinearLayout.LayoutParams a = (LinearLayout.LayoutParams) stFill.getLayoutParams();
+        LinearLayout.LayoutParams b = (LinearLayout.LayoutParams) stRest.getLayoutParams();
+        a.weight = Math.max(0, done);
+        b.weight = Math.max(0, total - done);
+        stFill.setLayoutParams(a);
+        stRest.setLayoutParams(b);
+        stBar.setVisibility(View.VISIBLE);
+        stCount.setVisibility(View.VISIBLE);
+        stCount.setText(done + " / " + total);
     }
 
     private String dAlert = "";
@@ -731,7 +883,7 @@ public class KeyboardService extends InputMethodService {
     /** Compteur du tableau saute par l'application: le bandeau pulse doucement en orange tant que l'alerte dure. */
     private void startGlow() {
         if (glowAnim != null) return;
-        cNum.setBackground(cellBg(0xFFFFD2A1, 0));
+        cNum.setBackground(heroBg(T_WARN, 0xFFF59E0B, 3f));
         final android.animation.ArgbEvaluator ev = new android.animation.ArgbEvaluator();
         glowAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
         glowAnim.setDuration(1300);
@@ -740,10 +892,9 @@ public class KeyboardService extends InputMethodService {
         glowAnim.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         glowAnim.addUpdateListener(a -> {
             float f = (Float) a.getAnimatedValue();
-            int fill = (Integer) ev.evaluate(f, 0xFFFFD2A1, 0xFFFF9E3D);
-            int edge = (Integer) ev.evaluate(f, 0x66FFB066, 0xFFFFE6C8);
-            GradientDrawable g = cellBg(fill, 0);
-            g.setStroke(dp(2), edge);
+            int fill = (Integer) ev.evaluate(f, T_WARN, lightTheme ? 0xFFFFC27A : 0xFF8A5A14);
+            int edge = (Integer) ev.evaluate(f, 0xFFF59E0B, 0xFFFFD08A);
+            GradientDrawable g = heroBg(fill, edge, 3f);
             cNum.setBackground(g);
         });
         glowAnim.start();
@@ -1537,7 +1688,7 @@ public class KeyboardService extends InputMethodService {
         outer.setBackgroundColor(C_BG);
         if (stripOn && !discreet && stripAllowed) {
             buildStrip();
-            outer.addView(strip, new LinearLayout.LayoutParams(
+            outer.addView(stripBox, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_H_DP)));
         } else {
             strip = null;
