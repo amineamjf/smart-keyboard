@@ -1089,14 +1089,72 @@ public class ScanService extends AccessibilityService {
         log("STOP demande");
     }
 
+    private String lastWhy = "";
+
+    private boolean fail(String m) {
+        lastWhy = m;
+        log(m);
+        return false;
+    }
+
+    /**
+     * Bouton VALIDER: ne reste jamais muet. Libere un envoi bloque, lit la vraie valeur du champ de l'application
+     * (et non seulement ce que le clavier a retenu), reessaie si l'ecran n'est pas encore pret et dit pourquoi en cas d'echec.
+     */
+    public void validateNow(String typed) {
+        try {
+            long now = SystemClock.uptimeMillis();
+            if (busy) {
+                if (now - subPhaseT > 1500) {
+                    handler.removeCallbacks(submitStep);
+                    busy = false;
+                    log("VALIDER: etat bloque libere");
+                } else {
+                    toast("Envoi en cours...");
+                    return;
+                }
+            }
+            String v = typed == null ? "" : typed.trim();
+            try {
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                if (root != null && APP.equals(String.valueOf(root.getPackageName()))) {
+                    AccessibilityNodeInfo field = findId(root, "modelInputIdx", 0);
+                    if (field != null && !isEmptyField(field)) {
+                        String ft = textOf(field);
+                        if (ft != null && !ft.trim().isEmpty()) v = ft.trim();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            if (v.isEmpty()) {
+                toast("Valider : saisissez d'abord l'index");
+                return;
+            }
+            attemptSubmit(v, 0);
+        } catch (Throwable t) {
+            toast("Valider : " + t.getClass().getSimpleName());
+        }
+    }
+
+    private void attemptSubmit(final String v, final int n) {
+        lastWhy = "";
+        boolean ok = submit(v);
+        if (ok || busy || autoRunning) return;
+        if (lastWhy.isEmpty()) return;   // simulation ou flux deja lance
+        boolean retry = lastWhy.contains("pas dans l'application") || lastWhy.contains("ce n'est pas l'ecran");
+        if (retry && n < 3) {
+            handler.postDelayed(() -> attemptSubmit(v, n + 1), 300);
+        } else {
+            toast("Valider : " + lastWhy);
+        }
+    }
+
     public boolean submit(String value) {
         if (busy) {
-            log("envoi deja en cours");
-            return false;
+            return fail("envoi deja en cours");
         }
         if (value == null || value.length() == 0) {
-            log("envoi: rien a envoyer");
-            return false;
+            return fail("envoi: rien a envoyer");
         }
         subEqual = false;
         if (!afterPhoto) photoCount = 0;
@@ -1104,14 +1162,12 @@ public class ScanService extends AccessibilityService {
         afterPhoto = false;
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null || !APP.equals(String.valueOf(root.getPackageName()))) {
-            log("envoi: pas dans l'application");
-            return false;
+            return fail("envoi: pas dans l'application");
         }
         AccessibilityNodeInfo btn = findId(root, "btn-cloture-success", 0);
         AccessibilityNodeInfo field = findId(root, "modelInputIdx", 0);
         if (btn == null || field == null) {
-            log("envoi: ce n'est pas l'ecran Releve");
-            return false;
+            return fail("envoi: ce n'est pas l'ecran Releve");
         }
         String cur = textOf(field);
         subKey = readMeterId(root);
@@ -1136,8 +1192,7 @@ public class ScanService extends AccessibilityService {
             return true;
         }
         if (!value.equals(cur)) {
-            log("envoi refuse: champ=" + cur + " mais clavier=" + value);
-            return false;
+            return fail("envoi refuse: champ=" + cur + " mais clavier=" + value);
         }
         // Lecture egale a l'ancien index: anomalie / annotation du tableau, sinon attente 1 s
         if (live && !autoRunning && !wasAfterPhoto && !subKey.isEmpty()) {
@@ -1159,14 +1214,12 @@ public class ScanService extends AccessibilityService {
         subMeter = meterLabel(root);
         t0 = SystemClock.uptimeMillis();
         if (!live) {
-            log("SIMULATION ok: valeur " + value + ", " + subMeter);
-            return false;
+            return fail("SIMULATION ok: valeur " + value + ", " + subMeter);
         }
         stopFlag = false;
         boolean t = tapNode(btn);
         if (!t) {
-            log("envoi: position du bouton invalide");
-            return false;
+            return fail("envoi: position du bouton invalide");
         }
         busy = true;
         subPhase = 1;

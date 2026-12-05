@@ -2675,6 +2675,18 @@ public class KeyboardService extends InputMethodService {
     }
 
     private void press(String k) {
+        if (k.equals("OK")) {
+            autoHandler.removeCallbacks(autoSubmit);
+            lastKeyT = android.os.SystemClock.uptimeMillis();
+            String v = buf.toString();
+            if (v.length() > 0) learnTyped(v);
+            if (ScanService.instance == null) {
+                Toast.makeText(this, "Service d'accessibilite desactive", Toast.LENGTH_SHORT).show();
+            } else {
+                ScanService.instance.validateNow(v);
+            }
+            return;
+        }
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         autoHandler.removeCallbacks(autoSubmit);
