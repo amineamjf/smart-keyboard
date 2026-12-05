@@ -27,7 +27,8 @@ final class OptUi {
 
     static final int ROUTE = 0, AFTER = 1, UNDO = 2, LEARN = 3, SIGMA = 4, CHART = 5, PLUS = 6, DL = 7,
             CLOCK = 8, KB = 9, EYE = 10, BOLT = 11, BACK = 12, PLAY = 13, CHECK = 14, CROSS = 15,
-            UP = 16, DOWN = 17, HASH = 18, RIGHT = 19, SUN = 20, CAMERA = 21, SEARCH = 22;
+            UP = 16, DOWN = 17, HASH = 18, RIGHT = 19, SUN = 20, CAMERA = 21, SEARCH = 22,
+            ARROWUR = 23, EXT = 24, MIC = 25, GEAR = 26, WARN = 27, ABC = 28;
 
     /** Icone "ligne" sur une grille de 24 unites (meme trace que la maquette). */
     static final class Icon extends View {
@@ -192,6 +193,46 @@ final class OptUi {
                     c.drawRoundRect(new RectF(2 * s, 7 * s, 22 * s, 20 * s), 3 * s, 3 * s, p);
                     circ(c, s, 12, 13.5f, 3.5f);
                     poly(c, s, 8, 7, 9.5f, 4, 14.5f, 4, 16, 7);
+                    break;
+                case ARROWUR:
+                    ln(c, s, 7, 17, 17, 7);
+                    poly(c, s, 9, 7, 17, 7, 17, 15);
+                    break;
+                case EXT:
+                    poly(c, s, 14, 4, 20, 4, 20, 10);
+                    ln(c, s, 20, 4, 11, 13);
+                    poly(c, s, 18, 14, 18, 19, 5, 19, 5, 6, 10, 6);
+                    break;
+                case MIC:
+                    c.drawRoundRect(new RectF(9 * s, 3 * s, 15 * s, 14 * s), 3 * s, 3 * s, p);
+                    path.reset();
+                    path.moveTo(5 * s, 11 * s);
+                    path.arcTo(new RectF(5 * s, 4 * s, 19 * s, 18 * s), 180, -180);
+                    c.drawPath(path, p);
+                    ln(c, s, 12, 18, 12, 21);
+                    break;
+                case GEAR:
+                    circ(c, s, 12, 12, 3);
+                    ln(c, s, 12, 3, 12, 6);
+                    ln(c, s, 12, 18, 12, 21);
+                    ln(c, s, 3, 12, 6, 12);
+                    ln(c, s, 18, 12, 21, 12);
+                    ln(c, s, 5.6f, 5.6f, 7.7f, 7.7f);
+                    ln(c, s, 16.3f, 16.3f, 18.4f, 18.4f);
+                    ln(c, s, 18.4f, 5.6f, 16.3f, 7.7f);
+                    ln(c, s, 7.7f, 16.3f, 5.6f, 18.4f);
+                    break;
+                case WARN:
+                    poly(c, s, 12, 3, 22, 21, 2, 21, 12, 3);
+                    ln(c, s, 12, 10, 12, 15);
+                    dot(c, s, 12, 18);
+                    break;
+                case ABC:
+                    poly(c, s, 3, 18, 7.5f, 6, 12, 18);
+                    ln(c, s, 4.8f, 14, 10.2f, 14);
+                    ln(c, s, 15, 8, 21, 8);
+                    ln(c, s, 15, 12, 21, 12);
+                    ln(c, s, 15, 16, 21, 16);
                     break;
                 default:
                     break;

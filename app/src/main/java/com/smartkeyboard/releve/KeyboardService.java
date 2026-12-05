@@ -1362,6 +1362,56 @@ public class KeyboardService extends InputMethodService {
         }
     }
 
+    private LinearLayout.LayoutParams abp() {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        l.setMargins(dp(2), 0, dp(2), 0);
+        return l;
+    }
+
+    /** Bouton d'action: icone vectorielle + libelle, fond arrondi, adapte au theme clair/sombre. */
+    private View actionBtn(int icon, String label, int face, int fg, final Runnable r) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(face);
+        g.setCornerRadius(dp(12));
+        b.setBackground(g);
+        b.addView(new OptUi.Icon(this, icon, fg), new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(10);
+        t.setTextColor(fg);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        b.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        b.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            try {
+                r.run();
+            } catch (Throwable ignored) {
+            }
+        });
+        return b;
+    }
+
+    /** Photo du compteur affiche dans l'application d'origine. */
+    private void photoCurrent() {
+        try {
+            ScanService ss = ScanService.instance;
+            String id = ss == null ? "" : ss.currentMeterId();
+            Meters.Row cur = id.isEmpty() ? null : Meters.find(id);
+            if (cur == null) {
+                Toast.makeText(this, "Photo : compteur introuvable (ouvrez-le d'abord)", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            quickHost.photo(cur);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Photo : " + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private View buildMain() {
         quickOpen = false;
         typeMode = false;
@@ -1376,42 +1426,34 @@ public class KeyboardService extends InputMethodService {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView dots = new TextView(this);
-        dots.setText("\u2022 \u2022 \u2022");
-        dots.setTextSize(9);
-        dots.setTextColor((C_TEXT & 0x00FFFFFF) | 0x77000000);
-        dots.setGravity(Gravity.CENTER_VERTICAL);
-        dots.setPadding(dp(14), 0, 0, 0);
-        dots.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            setInputView(buildLetters());
+        bar.setBackgroundColor(C_BG);
+        bar.setPadding(dp(6), dp(2), dp(6), dp(6));
+        bar.addView(actionBtn(OptUi.SEARCH, "Rapide", C_LIGHT, C_TEXT, () -> setInputView(buildQuick(null))), abp());
+        bar.addView(actionBtn(OptUi.CAMERA, "Photo", C_LIGHT, C_TEXT, () -> photoCurrent()), abp());
+        bar.addView(actionBtn(OptUi.ARROWUR, "RV2", 0xFF7C5CF0, 0xFFFFFFFF, () -> openRv2()), abp());
+        final View[] micRef = new View[1];
+        View mic = actionBtn(OptUi.MIC, "Voix", C_LIGHT, C_TEXT, () -> onMic());
+        mic.setOnLongClickListener(v -> {
+            boolean want;
+            try {
+                want = !getSharedPreferences("cfg", Context.MODE_PRIVATE).getBoolean("voice_fr", false);
+                getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().putBoolean("voice_fr", want).apply();
+            } catch (Throwable ignored) {
+                want = false;
+            }
+            if (want && !VoskEngine.installed(this)) {
+                startModelDownload();
+            } else {
+                flashStrip(want ? "Voix : FRAN\u00C7AIS (nombres et ordres)" : "Voix : DARIJA (appris)");
+                if (want) preloadVosk();
+            }
+            return true;
         });
-        bar.addView(dots, new LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.MATCH_PARENT));
-        // petite icone de recherche: saisie rapide d'un compteur du tableau
-        LinearLayout sb = new LinearLayout(this);
-        sb.setGravity(Gravity.CENTER);
-        sb.addView(new OptUi.Icon(this, OptUi.SEARCH, (C_TEXT & 0x00FFFFFF) | 0x99000000),
-                new LinearLayout.LayoutParams(dp(13), dp(13)));
-        sb.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            setInputView(buildQuick(null));
-        });
-        bar.addView(sb, new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.MATCH_PARENT));
-        // raccourci Smart RV2: ouvre la carte du compteur affiche dans l'application d'origine
-        TextView rvb = new TextView(this);
-        rvb.setText("RV2");
-        rvb.setTextSize(13);
-        rvb.setGravity(Gravity.CENTER);
-        rvb.setTypeface(null, android.graphics.Typeface.BOLD);
-        rvb.setTextColor((C_TEXT & 0x00FFFFFF) | 0xCC000000);
-        rvb.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            openRv2();
-        });
-        bar.addView(rvb, new LinearLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.MATCH_PARENT));
+        bar.addView(mic, abp());
+        bar.addView(actionBtn(OptUi.GEAR, "Options", C_LIGHT, C_TEXT, () -> setInputView(buildOptions())), abp());
+        bar.addView(actionBtn(OptUi.ABC, "ABC", C_LIGHT, C_TEXT, () -> setInputView(buildLetters())), abp());
         box.addView(bar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(32)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
         return box;
     }
 
@@ -1511,7 +1553,7 @@ public class KeyboardService extends InputMethodService {
         root.setBackgroundColor(C_BG);
         root.setPadding(dp(6), dp(6), dp(6), dp(6));
 
-        int totalH = dp(4 * 66);
+        int totalH = dp(4 * 58);
 
         // Colonne gauche : chiffres
         LinearLayout left = new LinearLayout(this);
@@ -1557,14 +1599,14 @@ public class KeyboardService extends InputMethodService {
         });
         validStopShown = false;
         applyValidState(ScanService.autoRunning);
-        right.addView(validBtn, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.6f));
+        right.addView(validBtn, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2.0f));
         validHandler.removeCallbacks(validTick);
         validHandler.postDelayed(validTick, 300);
 
         right.addView(makeKey("ANOMALIE", C_AMBER, C_AMBER_SH, 0xFFFFFFFF, 13, () -> {
             autoHandler.removeCallbacks(autoSubmit);
             setInputView(buildAnomalyMenu());
-        }), lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.7f));
+        }), lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.95f));
 
         LinearLayout srow = new LinearLayout(this);
         srow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1573,46 +1615,7 @@ public class KeyboardService extends InputMethodService {
         srow.addView(modernKey("\u21A9 Dernier", 0xFF1E3A8A, 0xFF12286B, () -> openLastSent()),
                 lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.62f));
         right.addView(srow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        LinearLayout mid = new LinearLayout(this);
-        mid.setOrientation(LinearLayout.HORIZONTAL);
-        mid.addView(makeKey("\u2699\nOPTIONS", C_LIGHT, C_LIGHT_SH, C_TEXT, 11,
-                () -> setInputView(buildOptions())),
-                lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        final Button micKey = makeKey(micLabel(), C_TEAL, C_TEAL_SH, 0xFFFFFFFF, 18, () -> onMic());
-        micKey.setOnLongClickListener(v -> {
-            boolean want;
-            try {
-                want = !getSharedPreferences("cfg", Context.MODE_PRIVATE).getBoolean("voice_fr", false);
-                getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().putBoolean("voice_fr", want).apply();
-            } catch (Throwable ignored) {
-                want = false;
-            }
-            if (want && !VoskEngine.installed(this)) {
-                // le fran\u00E7ais n'est activ\u00E9 qu'apr\u00E8s le t\u00E9l\u00E9chargement; en attendant, la voix apprise (DA) reste active
-                startModelDownload();
-            } else {
-                flashStrip(want ? "Voix : FRAN\u00C7AIS (nombres et ordres)" : "Voix : DARIJA (appris)");
-                if (want) preloadVosk();
-            }
-            micKey.setText(micLabel());
-            return true;
-        });
-        mid.addView(micKey, lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.6f));
-        right.addView(mid, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        // Bouton libre pour plus tard (aucune action pour l'instant)
-        LinearLayout lrow = new LinearLayout(this);
-        lrow.setOrientation(LinearLayout.HORIZONTAL);
-        lrow.addView(makeKey("ABC\nFR / \u0639", C_LIGHT, C_LIGHT_SH, C_TEXT, 12,
-                () -> setInputView(buildLetters())),
-                lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        lrow.addView(makeKey("RV2\n\u2197", 0xFF7C3AED, 0xFF5B21B6, 0xFFFFFFFF, 13, () -> openRv2()),
-                lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        right.addView(lrow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f));
 
         root.addView(left, new LinearLayout.LayoutParams(0, totalH, 3f));
         root.addView(right, new LinearLayout.LayoutParams(0, totalH, 1.35f));
