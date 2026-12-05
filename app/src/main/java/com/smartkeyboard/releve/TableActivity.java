@@ -632,6 +632,19 @@ public class TableActivity extends Activity {
                 pb.setClickable(true);
                 pb.setOnClickListener(v -> openPhoto(rr));
                 acts.addView(pb, new LinearLayout.LayoutParams(-2, -2));
+                TextView vb = label("\uD83D\uDDBC  Photos du compteur", 13, 0xFFFFFFFF, true);
+                vb.setGravity(android.view.Gravity.CENTER);
+                vb.setPadding(dp(12), dp(7), dp(12), dp(7));
+                vb.setBackground(shape(0xFF2F6BFF, 12));
+                vb.setClickable(true);
+                vb.setOnClickListener(v -> {
+                    Intent pi = new Intent(TableActivity.this, PhotoViewerActivity.class);
+                    pi.putExtra(PhotoViewerActivity.EXTRA_KEY, rr.key);
+                    startActivity(pi);
+                });
+                LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(-2, -2);
+                vl.leftMargin = dp(8);
+                acts.addView(vb, vl);
             }
             if (isNeg || isHigh) {
                 TextView eb = label("\u270E  Corriger l'ancien index", 13, isNeg ? 0xFF8E1B1B : 0xFF8A5200, true);

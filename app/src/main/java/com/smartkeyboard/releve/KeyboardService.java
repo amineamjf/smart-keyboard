@@ -1655,7 +1655,10 @@ public class KeyboardService extends InputMethodService {
         public void photo(Meters.Row r) {
             try {
                 if (r == null) return;
-                Intent i = new Intent(KeyboardService.this, CaptureActivity.class);
+                boolean has = false;
+                for (String ph : r.photos.split(";")) if (ph.trim().toLowerCase().endsWith(".jpg")) has = true;
+                Intent i = has ? new Intent(KeyboardService.this, PhotoViewerActivity.class)
+                        : new Intent(KeyboardService.this, CaptureActivity.class);
                 i.putExtra(CaptureActivity.EXTRA_KEY, r.key);
                 i.putExtra(CaptureActivity.EXTRA_NAME, r.compteur);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
