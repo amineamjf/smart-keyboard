@@ -237,7 +237,7 @@ public class KeyboardService extends InputMethodService {
     /** Marges serrees du clavier principal (moins de vide entre les touches). */
     private LinearLayout.LayoutParams lpk(int w, int h, float weight) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h, weight);
-        int m = dp(1.5f);
+        int m = dp(1f);
         p.setMargins(m, m, m, m);
         return p;
     }
@@ -417,7 +417,7 @@ public class KeyboardService extends InputMethodService {
         stripBox = new LinearLayout(this);
         stripBox.setOrientation(LinearLayout.VERTICAL);
         stripBox.setBackgroundColor(C_STRIP_BG);
-        stripBox.setPadding(dp(4), dp(3), dp(4), dp(3));
+        stripBox.setPadding(dp(2), dp(2), dp(2), dp(2));
         // ligne d'etat fine: tournee + progression, ou alerte (saute / hors limites)
         stTop = new LinearLayout(this);
         stTop.setOrientation(LinearLayout.HORIZONTAL);
@@ -453,10 +453,13 @@ public class KeyboardService extends InputMethodService {
         stTop.setOnClickListener(v -> {
             if (!dAlert.isEmpty()) gotoAlertMeter();
         });
-        stripBox.addView(stTop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_TOP_DP)));
+        stTop.setVisibility(View.GONE);
+        LinearLayout.LayoutParams tpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_TOP_DP));
+        tpl.bottomMargin = dp(2);
+        stripBox.addView(stTop, tpl);
         strip = new LinearLayout(this);
         strip.setOrientation(LinearLayout.HORIZONTAL);
-        stripBox.addView(strip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        stripBox.addView(strip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_ROW_DP)));
 
         stMsg = new TextView(this);
         stMsg.setTextColor(C_STRIP_TXT);
@@ -556,32 +559,7 @@ public class KeyboardService extends InputMethodService {
         clp.leftMargin = dp(4);
         strip.addView(cCam, clp);
         cCam.setVisibility(View.GONE);
-        // bouton tout a gauche du bandeau: affiche/masque les fenetres flottantes
-        btnFloat = new TextView(this);
-        btnFloat.setText("");
-        btnFloat.setTextSize(10);
-        btnFloat.setGravity(Gravity.CENTER);
-        btnFloat.setIncludeFontPadding(false);
-        btnFloat.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            boolean on = FloatCards.toggle(this);
-            if (on && ScanService.instance == null) {
-                flashStrip("Service d'accessibilit\u00E9 d\u00E9sactiv\u00E9");
-            } else {
-                flashStrip(on ? "Fen\u00EAtres : " + FloatCards.modeName(FloatCards.mode(this)) : "Fen\u00EAtres masqu\u00E9es");
-            }
-            refreshFloatBtn();
-        });
-        btnFloat.setOnLongClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            int m = FloatCards.cycleMode(this);
-            flashStrip("Fen\u00EAtres : " + FloatCards.modeName(m));
-            refreshFloatBtn();
-            return true;
-        });
-        LinearLayout.LayoutParams blp = lpT(mm(3), ViewGroup.LayoutParams.MATCH_PARENT, 0f);
-        blp.rightMargin = dp(3);
-        strip.addView(btnFloat, 0, blp);
+        btnFloat = null;
         refreshFloatBtn();
         renderStrip();
     }
@@ -595,22 +573,22 @@ public class KeyboardService extends InputMethodService {
                 getResources().getDisplayMetrics());
     }
 
-    private static final int STRIP_TOP_DP = 17;
-    private static final int STRIP_H_DP = 17 + 62;
+    private static final int STRIP_TOP_DP = 19;
+    private static final int STRIP_ROW_DP = 52;
 
     private int oldW = 0, newW = 0;
 
     private float cellH() {
-        return dp(STRIP_H_DP - STRIP_TOP_DP) - dp(6) - dp(3);
+        return dp(STRIP_ROW_DP);
     }
 
     /** Largeur d'une cellule ancien/nouveau: juste ce qu'il faut pour le nombre (74 a 106 dp). */
     private int sideWidth(String text) {
         android.graphics.Paint pt = new android.graphics.Paint();
         pt.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        pt.setTextSize(dp(28));
-        int w = (int) Math.ceil(pt.measureText(text)) + dp(18);
-        return Math.max(dp(74), Math.min(dp(106), w));
+        pt.setTextSize(dp(30));
+        int w = (int) Math.ceil(pt.measureText(text)) + dp(14);
+        return Math.max(dp(62), Math.min(dp(100), w));
     }
 
     private void applyWidth(View cell, int w) {
@@ -654,7 +632,7 @@ public class KeyboardService extends InputMethodService {
         float total = getResources().getDisplayMetrics().widthPixels - dp(8);
         float avail = total - (sOld() ? oldW + dp(5) : 0) - (sNew() ? newW + dp(5) : 0) - dp(24) - (btnFloat != null ? mm(3) + dp(3) : 0);
         float labH = tNumL.getVisibility() == View.VISIBLE ? tNumL.getTextSize() * 1.3f : 0f;
-        float px = Math.min(dp(46), Math.max(dp(14), (cellH() - labH - dp(4)) / 1.1f));
+        float px = Math.min(dp(48), Math.max(dp(14), (cellH() - labH - dp(8)) / 1.1f));
         android.graphics.Paint pt = new android.graphics.Paint(tNumV.getPaint());
         float min = dp(12);
         while (px > min) {
@@ -667,8 +645,8 @@ public class KeyboardService extends InputMethodService {
 
     /** Ancien / nouveau index: grosse police condensee sous le libelle, tient dans la tuile. */
     private void fitSide(TextView tv, String text, int cellW) {
-        float avail = cellW - dp(12);
-        float px = Math.min((cellH() - dp(5) - dp(12) - dp(4)) / 1.1f, dp(28));
+        float avail = cellW - dp(10);
+        float px = Math.min((cellH() - dp(5) - dp(6)) / 1.1f, dp(32));
         android.graphics.Paint pt = new android.graphics.Paint(tv.getPaint());
         float min = dp(11);
         while (px > min) {
@@ -791,13 +769,13 @@ public class KeyboardService extends InputMethodService {
                 tNumV.setTextColor(T_HEROTX);
             }
             tNumL.setVisibility(flash || (!alert && !dNote.isEmpty()) ? View.VISIBLE : View.GONE);
-            tOldL.setVisibility(View.VISIBLE);
-            tNewL.setVisibility(View.VISIBLE);
+            tOldL.setVisibility(View.GONE);
+            tNewL.setVisibility(View.GONE);
             tNumV.setText(dNum);
             oldW = sOld() ? sideWidth(dOld.isEmpty() ? "-" : dOld) : 0;
             newW = sNew() ? sideWidth(dNew.isEmpty() ? "-" : dNew) : 0;
-            applyWidth(cOld, oldW > 0 ? oldW : dp(74));
-            applyWidth(cNew, newW > 0 ? newW : dp(74));
+            applyWidth(cOld, oldW > 0 ? oldW : dp(62));
+            applyWidth(cNew, newW > 0 ? newW : dp(62));
             fitNumber();
 
             cOld.setVisibility(sOld() ? View.VISIBLE : View.GONE);
@@ -831,61 +809,47 @@ public class KeyboardService extends InputMethodService {
         return g;
     }
 
-    /** Ligne d'etat du haut: tournee + progression (lus / total), ou alerte saute / hors limites. */
+    /** Ligne d'etat: visible uniquement si necessaire (compteur saute, valeur hors limites); sinon aucun espace. */
     private void renderTop(boolean alert, boolean cam) {
         if (stTop == null) return;
         float dn = getResources().getDisplayMetrics().density;
-        if (alert || cam) {
-            int bg = alert ? T_WARN : T_BAD;
-            int fg = alert ? T_WARNTX : (lightTheme ? 0xFFFFFFFF : 0xFF1A0000);
-            stTop.setBackground(pill(bg, 10, dn));
-            stDot.setVisibility(View.GONE);
-            stBar.setVisibility(View.GONE);
-            stCount.setVisibility(View.GONE);
-            stTour.setTextColor(fg);
-            stTour.setText(alert ? "\u26A0 SAUT\u00C9 : " + dAlert + "  \u2022 toucher pour y aller"
-                    : "\u26A0 Valeur hors limites \u2022 photo requise");
-            stTour.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        updateGauge(alert);
+        if (!(alert || cam)) {
+            stTop.setVisibility(View.GONE);
             return;
         }
-        stTop.setBackground(null);
-        stTour.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        stTour.setTextColor(T_VAL);
-        stCount.setTextColor(T_MUT);
-        stDot.setVisibility(View.VISIBLE);
-        Meters.Row r = null;
+        stTop.setVisibility(View.VISIBLE);
+        int bg = alert ? T_WARN : T_BAD;
+        int fg = alert ? T_WARNTX : (lightTheme ? 0xFFFFFFFF : 0xFF1A0000);
+        stTop.setBackground(pill(bg, 9, dn));
+        stDot.setVisibility(View.GONE);
+        stBar.setVisibility(View.GONE);
+        stCount.setVisibility(View.GONE);
+        stTour.setTextColor(fg);
+        stTour.setText(alert ? "\u26A0 SAUT\u00C9 : " + dAlert + "  \u2022 toucher pour y aller"
+                : "\u26A0 Valeur hors limites \u2022 photo requise");
+        stTour.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    }
+
+    private TourGauge gauge;
+
+    /** Progression de la tournee du compteur affiche (jauge verticale a droite du clavier). */
+    private void updateGauge(boolean alert) {
+        if (gauge == null) return;
         try {
-            r = Meters.find(dNum);
-            if (r == null) r = Meters.find(Meters.key(dNum));
+            Meters.Row r = null;
+            try {
+                r = Meters.find(dNum);
+                if (r == null) r = Meters.find(Meters.key(dNum));
+            } catch (Throwable ignored) {
+            }
+            String tour = r == null ? "" : Meters.tourneeOf(r);
+            int[] pr = FloatDock.progress(r);
+            gauge.colors(T_CARD, T_EDGE2, T_VAL, T_MUT, T_BLUE, T_GREEN);
+            gauge.set(pr[0], pr[1], tour == null ? "" : tour, alert);
+            FloatDock.onMeter(r);
         } catch (Throwable ignored) {
         }
-        String tour = r == null ? "" : Meters.tourneeOf(r);
-        if (r == null || tour == null || tour.isEmpty()) {
-            stDot.setBackground(pill(r == null ? 0xFFF59E0B : T_GREEN, 4, dn));
-            stTour.setText(r == null ? "Hors tableau" : (dNote.isEmpty() ? "Compteur" : dNote));
-            stBar.setVisibility(View.GONE);
-            stCount.setVisibility(View.GONE);
-            return;
-        }
-        int total = 0, done = 0;
-        for (Meters.Row x : Meters.ROWS) {
-            if (!tour.equals(Meters.tourneeOf(x))) continue;
-            total++;
-            if (!x.newIdx.isEmpty() || x.status == Meters.SENT) done++;
-        }
-        stDot.setBackground(pill(T_GREEN, 4, dn));
-        stTour.setText(tour);
-        stBar.setBackground(pill(T_EDGE2, 3, dn));
-        stFill.setBackground(pill(T_BLUE, 3, dn));
-        LinearLayout.LayoutParams a = (LinearLayout.LayoutParams) stFill.getLayoutParams();
-        LinearLayout.LayoutParams b = (LinearLayout.LayoutParams) stRest.getLayoutParams();
-        a.weight = Math.max(0, done);
-        b.weight = Math.max(0, total - done);
-        stFill.setLayoutParams(a);
-        stRest.setLayoutParams(b);
-        stBar.setVisibility(View.VISIBLE);
-        stCount.setVisibility(View.VISIBLE);
-        stCount.setText(done + " / " + total);
     }
 
     private String dAlert = "";
@@ -1528,7 +1492,7 @@ public class KeyboardService extends InputMethodService {
 
     private LinearLayout.LayoutParams abp() {
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        l.setMargins(dp(1.5f), 0, dp(1.5f), 0);
+        l.setMargins(dp(1f), 0, dp(1f), 0);
         return l;
     }
 
@@ -1541,13 +1505,14 @@ public class KeyboardService extends InputMethodService {
         g.setColor(face);
         g.setCornerRadius(dp(12));
         b.setBackground(g);
-        b.addView(new OptUi.Icon(this, icon, fg), new LinearLayout.LayoutParams(dp(20), dp(20)));
+        b.addView(new OptUi.Icon(this, icon, fg), new LinearLayout.LayoutParams(dp(16), dp(16)));
         TextView t = new TextView(this);
         t.setText(label);
-        t.setTextSize(10);
+        t.setTextSize(9);
         t.setTextColor(fg);
         t.setGravity(Gravity.CENTER);
         t.setSingleLine(true);
+        t.setIncludeFontPadding(false);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         b.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         b.setOnClickListener(v -> {
@@ -1591,7 +1556,7 @@ public class KeyboardService extends InputMethodService {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackgroundColor(C_BG);
-        bar.setPadding(dp(4), dp(1), dp(4) + keysInsetRight(), dp(4));
+        bar.setPadding(dp(2), dp(2), dp(2), dp(2));
         bar.addView(actionBtn(OptUi.SEARCH, "Rapide", C_LIGHT, C_TEXT, () -> setInputView(buildQuick(null))), abp());
         bar.addView(actionBtn(OptUi.CAMERA, "Photo", C_LIGHT, C_TEXT, () -> photoCurrent()), abp());
         bar.addView(actionBtn(OptUi.ARROWUR, "RV2", 0xFF7C5CF0, 0xFFFFFFFF, () -> openRv2()), abp());
@@ -1617,8 +1582,24 @@ public class KeyboardService extends InputMethodService {
         bar.addView(actionBtn(OptUi.GEAR, "Options", C_LIGHT, C_TEXT, () -> setInputView(buildOptions())), abp());
         bar.addView(actionBtn(OptUi.ABC, "ABC", C_LIGHT, C_TEXT, () -> setInputView(buildLetters())), abp());
         box.addView(bar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(49)));
-        return box;
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        if (strip == null) return box;
+        // jauge de tournee: colonne etroite a droite, du haut du bandeau au bas des chiffres
+        gauge = new TourGauge(this);
+        LinearLayout gcol = new LinearLayout(this);
+        gcol.setOrientation(LinearLayout.VERTICAL);
+        gcol.setBackgroundColor(C_BG);
+        gcol.setPadding(0, dp(2), dp(2), 0);
+        gcol.addView(gauge, new LinearLayout.LayoutParams(dp(22), 0, 1f));
+        View gsp = new View(this);
+        gcol.addView(gsp, new LinearLayout.LayoutParams(dp(22), dp(40)));
+        LinearLayout hl = new LinearLayout(this);
+        hl.setOrientation(LinearLayout.HORIZONTAL);
+        hl.setBackgroundColor(C_BG);
+        hl.addView(box, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        hl.addView(gcol, new LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.MATCH_PARENT));
+        renderStrip();
+        return hl;
     }
 
     /** Ouvre la saisie rapide sur un compteur precis (ex. compteur absent de l'application d'origine). */
@@ -1705,7 +1686,7 @@ public class KeyboardService extends InputMethodService {
         if (stripOn && !discreet && stripAllowed) {
             buildStrip();
             outer.addView(stripBox, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_H_DP)));
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
             strip = null;
         }
@@ -1718,9 +1699,9 @@ public class KeyboardService extends InputMethodService {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
         root.setBackgroundColor(C_BG);
-        root.setPadding(dp(4), dp(4), dp(4) + keysInsetRight(), dp(2));
+        root.setPadding(dp(2), dp(0), dp(2), dp(0));
 
-        int totalH = dp(4 * 62);
+        int totalH = dp(4 * 54);
 
         // Colonne gauche : chiffres
         LinearLayout left = new LinearLayout(this);
@@ -1738,7 +1719,7 @@ public class KeyboardService extends InputMethodService {
         }
         LinearLayout last = new LinearLayout(this);
         last.setOrientation(LinearLayout.HORIZONTAL);
-        last.addView(makeKey("\u2715\nEffacer tout", C_DARK, C_DARK_SH, C_TEXT, 12,
+        last.addView(makeKey("\u2715\nEffacer tout", 0xFFC62828, 0xFF8E1B1B, 0xFFFFFFFF, 12,
                 () -> clearAll()), lpk(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         last.addView(digit("0"), lpk(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         last.addView(makeKey("\u232B\nEffacer", C_DARK, C_DARK_SH, C_TEXT, 12,
@@ -2666,12 +2647,26 @@ public class KeyboardService extends InputMethodService {
         }, 150);
     }
 
+    /** Efface TOUT le champ (meme 20 chiffres ou un tampon desynchronise), dans tous les cas. */
     private void clearAll() {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic == null) return;
         autoHandler.removeCallbacks(autoSubmit);
-        ic.deleteSurroundingText(buf.length(), 0);
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) {
+            try {
+                ic.beginBatchEdit();
+                CharSequence b = ic.getTextBeforeCursor(1000, 0);
+                CharSequence a = ic.getTextAfterCursor(1000, 0);
+                int nb = b == null ? 0 : b.length(), na = a == null ? 0 : a.length();
+                if (nb + na > 0) ic.deleteSurroundingText(nb, na);
+                ic.endBatchEdit();
+            } catch (Throwable ignored) {
+            }
+        }
         buf.setLength(0);
+        try {
+            if (ScanService.instance != null) ScanService.instance.clearIndexField();
+        } catch (Throwable ignored) {
+        }
     }
 
     private void press(String k) {
@@ -2742,6 +2737,7 @@ public class KeyboardService extends InputMethodService {
         validHandler.postDelayed(validTick, 300);
         autoHandler.removeCallbacks(autoSubmit);
         buf.setLength(0);
+        FloatDock.ensure();
         if (quickOpen && !restarting) {
             if (android.os.SystemClock.uptimeMillis() - keepQuickT < 20000) {
                 keepQuickT = 0;   // ouverte par le suivi: on la garde, l'utilisateur n'a rien a toucher

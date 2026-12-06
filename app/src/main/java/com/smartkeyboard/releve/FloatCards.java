@@ -172,6 +172,40 @@ final class FloatCards {
         return nx;
     }
 
+    /** Eventail: bascule une fenetre (1 ancien, 2 nouveau, 4 estimation) sans toucher aux autres. */
+    static void toggleBit(Context c, int bit) {
+        boolean on = isOn(c);
+        int m = mode(c);
+        if (!on) {
+            m = bit;
+            on = true;
+        } else {
+            m ^= bit;
+            if (m == 0) {
+                on = false;
+                m = 7;
+            }
+        }
+        try {
+            prefs(c).edit().putInt(K_MODE, m).putBoolean(K_ON, on).apply();
+        } catch (Throwable ignored) {
+        }
+        refresh();
+    }
+
+    static boolean active(Context c, int bit) {
+        return isOn(c) && (mode(c) & bit) != 0;
+    }
+
+    /** Eventail "Tout": tout afficher, ou tout masquer si tout est deja affiche. */
+    static void setAll(Context c, boolean on) {
+        try {
+            prefs(c).edit().putInt(K_MODE, 7).putBoolean(K_ON, on).putBoolean("fc_num", on).apply();
+        } catch (Throwable ignored) {
+        }
+        refresh();
+    }
+
     /** Masque/reaffiche les fenetres (utilise par la surveillance de l'automatisation). */
     static void setSuspended(boolean s) {
         suspended = s;

@@ -4289,6 +4289,18 @@ public class ScanService extends AccessibilityService {
         aSwipe();
     }
 
+    /** Vide le champ d'index de l'application d'origine, quoi que le clavier ait retenu. */
+    public void clearIndexField() {
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null || !APP.equals(String.valueOf(root.getPackageName()))) return;
+            AccessibilityNodeInfo f = findId(root, "modelInputIdx", 0);
+            if (f == null) f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (f != null) clearField(f);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void clearField(AccessibilityNodeInfo f) {
         Bundle args = new Bundle();
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "");
