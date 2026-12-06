@@ -30,6 +30,8 @@ final class FloatDock {
 
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static boolean ticking = false;
+    /** Vrai uniquement quand l'application d'origine est au premier plan (faux par defaut). */
+    private static boolean inOriginal = false;
     private static View handle, fan, card;
     private static WindowManager.LayoutParams hlp, flp, clp;
     private static boolean fanOpen = false;
@@ -146,7 +148,11 @@ final class FloatDock {
             ticking = false;
             try {
                 ScanService s = ScanService.instance;
-                boolean vis = s != null && !ScanService.autoRunning && s.originalAppFront() != 0;
+                if (s != null) {
+                    int front = s.originalAppFront();
+                    if (front >= 0) inOriginal = front == 1; // -1 = inconnu: on garde l'etat precedent
+                }
+                boolean vis = s != null && !ScanService.autoRunning && inOriginal;
                 if (vis) {
                     if (handle == null) addHandle(s);
                     if (clientOn(s) && card == null) addCard(s);
