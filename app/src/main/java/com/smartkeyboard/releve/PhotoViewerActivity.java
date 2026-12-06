@@ -123,15 +123,19 @@ public class PhotoViewerActivity extends Activity {
         acts.addView(btn("Partager", 0xFF262B36, 0xFFFFFFFF, this::share), new LinearLayout.LayoutParams(a1));
         acts.addView(btn("Enregistrer", 0xFF2F6BFF, 0xFFFFFFFF, this::saveCopy), new LinearLayout.LayoutParams(a1));
         root.addView(acts, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout acts2 = new LinearLayout(this);
+        acts2.setPadding(0, dp(6), 0, 0);
+        acts2.addView(btn("Supprimer", 0xFFB42318, 0xFFFFFFFF, this::deleteCurrent), new LinearLayout.LayoutParams(a1));
+        acts2.addView(btn("Date / heure", 0xFF262B36, 0xFFFFFFFF, this::editWhen), new LinearLayout.LayoutParams(a1));
+        acts2.addView(btn("Anomalie", 0xFFC77000, 0xFFFFFFFF, this::editAnomaly), new LinearLayout.LayoutParams(a1));
+        root.addView(acts2, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
     }
 
     private void load() {
         names.clear();
         uris.clear();
-        for (String p : row.photos.split(";")) {
-            String n = p.trim();
-            if (!n.toLowerCase().endsWith(".jpg")) continue;
+        for (String n : Meters.photoNames(row)) {
             Uri u = find(n);
             if (u != null) {
                 names.add(n);
@@ -162,10 +166,12 @@ public class PhotoViewerActivity extends Activity {
         }
         if (uris.isEmpty()) {
             big.setImageDrawable(null);
-            info.setText("Aucune photo trouvée dans Pictures/Releve pour ce compteur.");
+            info.setText("Aucune photo pour ce compteur.");
         } else {
             big.setImageBitmap(decode(uris.get(cur), 2000));
-            info.setText((cur + 1) + " / " + uris.size() + "   " + names.get(cur) + "   (toucher l'image pour zoomer)");
+            String an = Meters.noAnomaly(row.anomaly) ? "aucune" : row.anomaly;
+            info.setText((cur + 1) + " / " + uris.size() + "   " + PhotoStamp.whenOf(this, names.get(cur))
+                    + "   \u2022   Anomalie : " + an);
         }
     }
 
@@ -270,5 +276,92 @@ public class PhotoViewerActivity extends Activity {
         } catch (Throwable t) {
             Toast.makeText(this, "Appareil photo indisponible", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void deleteCurrent() {
+        if (current() == null) return;
+        final String n = names.get(cur);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Supprimer cette photo ?")
+                .setMessage(n)
+                .setPositiveButton("Supprimer", (dl, wh) -> {
+                    Meters.deletePhotoFile(this, n);
+                    Meters.removePhotoNames(row, n);
+                    ScanService.saveTable(this);
+                    if (Meters.photoNames(row).isEmpty()) {
+                        finish();
+                    } else {
+                        cur = 0;
+                        load();
+                    }
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void editWhen() {
+        if (current() == null) return;
+        final String n = names.get(cur);
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setText(PhotoStamp.whenOf(this, n));
+        et.setSingleLine(true);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Date et heure (jj/mm/aaaa hh:mm)")
+                .setView(et)
+                .setPositiveButton("Appliquer", (dl, wh) -> {
+                    String v = et.getText().toString().trim();
+                    if (!PhotoStamp.validWhen(v)) {
+                        Toast.makeText(this, "Format : 25/12/2026 14:30", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    PhotoStamp.saveWhen(this, n, v);
+                    applyStamp(n, v, row.anomaly);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void editAnomaly() {
+        if (current() == null) return;
+        final String n = names.get(cur);
+        java.util.LinkedHashMap<String, String> opts = new java.util.LinkedHashMap<>();
+        opts.put("Aucune (RAS)", "");
+        String[] base = {"LOCAL INHABITE", "COMPTEUR BLOQUE", "COMPTEUR NON ACCESSIBL", "COMPTEUR INTROUVABLE", "COMPTEUR ILLISIBLE"};
+        for (String b : base) opts.put(b, b);
+        for (Meters.Row r : Meters.ROWS) {
+            if (!Meters.noAnomaly(r.anomaly) && opts.size() < 40 && !opts.containsValue(r.anomaly)) opts.put(r.anomaly, r.anomaly);
+        }
+        final java.util.ArrayList<String> labels = new java.util.ArrayList<>(opts.keySet());
+        final java.util.ArrayList<String> vals = new java.util.ArrayList<>(opts.values());
+        labels.add("Autre (saisir)...");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Anomalie de ce compteur")
+                .setItems(labels.toArray(new String[0]), (dl, which) -> {
+                    if (which < vals.size()) {
+                        setAnomaly(n, vals.get(which));
+                    } else {
+                        final android.widget.EditText et = new android.widget.EditText(this);
+                        et.setSingleLine(true);
+                        new android.app.AlertDialog.Builder(this)
+                                .setTitle("Anomalie")
+                                .setView(et)
+                                .setPositiveButton("Appliquer", (d2, w2) -> setAnomaly(n, et.getText().toString().trim().toUpperCase()))
+                                .setNegativeButton("Annuler", null)
+                                .show();
+                    }
+                })
+                .show();
+    }
+
+    private void setAnomaly(String name, String an) {
+        row.anomaly = an;
+        ScanService.saveTable(this);
+        applyStamp(name, PhotoStamp.whenOf(this, name), an);
+    }
+
+    private void applyStamp(String name, String when, String an) {
+        boolean ok = PhotoStamp.restamp(this, uris.get(cur), row, when, an);
+        Toast.makeText(this, ok ? "Photo mise \u00E0 jour" : "Mise \u00E0 jour impossible", Toast.LENGTH_SHORT).show();
+        load();
     }
 }

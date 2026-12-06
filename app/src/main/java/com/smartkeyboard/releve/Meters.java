@@ -578,6 +578,48 @@ public final class Meters {
         if (MAP.get(r.key) == r) MAP.remove(r.key);
     }
 
+    /** Noms des vraies photos (.jpg) du compteur; "PHOTO PRISE" et autres marques ne comptent pas. */
+    public static java.util.ArrayList<String> photoNames(Row r) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        if (r == null || r.photos == null) return out;
+        for (String p : r.photos.split(";")) {
+            String n = p.trim();
+            if (n.toLowerCase().endsWith(".jpg")) out.add(n);
+        }
+        return out;
+    }
+
+    public static boolean hasPhoto(Row r) {
+        return !photoNames(r).isEmpty();
+    }
+
+    /** Supprime les fichiers photo du compteur (galerie) et les oublie dans le tableau. */
+    public static void deletePhotos(android.content.Context c, Row r) {
+        for (String n : photoNames(r)) deletePhotoFile(c, n);
+        removePhotoNames(r, null);
+    }
+
+    public static void deletePhotoFile(android.content.Context c, String name) {
+        try {
+            c.getContentResolver().delete(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    android.provider.MediaStore.Images.Media.DISPLAY_NAME + "=?", new String[]{name});
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Retire un nom (ou tous les .jpg si name == null) de la liste des photos du compteur. */
+    public static void removePhotoNames(Row r, String name) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : r.photos.split(";")) {
+            String n = p.trim();
+            if (n.isEmpty()) continue;
+            if (name == null ? n.toLowerCase().endsWith(".jpg") : n.equals(name)) continue;
+            if (sb.length() > 0) sb.append("; ");
+            sb.append(n);
+        }
+        r.photos = sb.toString();
+    }
+
     public static void resetStatuses() {
         for (int i = ROWS.size() - 1; i >= 0; i--) {
             Row r = ROWS.get(i);

@@ -3985,6 +3985,7 @@ public class ScanService extends AccessibilityService {
                 r.newIdx = "";
                 r.note = "rejete (index suspect)";
                 r.status = Meters.NODATA;
+                Meters.deletePhotos(this, r);
                 n++;
             }
         }

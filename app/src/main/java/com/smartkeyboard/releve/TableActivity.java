@@ -100,7 +100,7 @@ public class TableActivity extends Activity {
             case F_ERR: return r.status == Meters.ERROR;
             case F_NEW: return r.status == Meters.NEW || r.status == Meters.SIM;
             case F_UNL: return Meters.isOffApp(r);
-            case F_PHOTO: return !r.photos.isEmpty();
+            case F_PHOTO: return Meters.hasPhoto(r);
             case F_HIGH: {
                 long cs = consOf(r);
                 return cs != Long.MIN_VALUE && Smart.high(r, cs);
@@ -625,26 +625,31 @@ public class TableActivity extends Activity {
             LinearLayout acts = new LinearLayout(this);
             acts.setOrientation(LinearLayout.HORIZONTAL);
             {
-                TextView pb = label("\uD83D\uDCF7  Voir dans Cl\u00F4tur\u00E9es", 13, 0xFF0F4D2E, true);
-                pb.setGravity(android.view.Gravity.CENTER);
-                pb.setPadding(dp(12), dp(7), dp(12), dp(7));
-                pb.setBackground(shape(0xFFCDEBDB, 12));
-                pb.setClickable(true);
-                pb.setOnClickListener(v -> openPhoto(rr));
-                acts.addView(pb, new LinearLayout.LayoutParams(-2, -2));
-                TextView vb = label("\uD83D\uDDBC  Photos du compteur", 13, 0xFFFFFFFF, true);
-                vb.setGravity(android.view.Gravity.CENTER);
-                vb.setPadding(dp(12), dp(7), dp(12), dp(7));
-                vb.setBackground(shape(0xFF2F6BFF, 12));
-                vb.setClickable(true);
-                vb.setOnClickListener(v -> {
-                    Intent pi = new Intent(TableActivity.this, PhotoViewerActivity.class);
-                    pi.putExtra(PhotoViewerActivity.EXTRA_KEY, rr.key);
-                    startActivity(pi);
-                });
-                LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(-2, -2);
-                vl.leftMargin = dp(8);
-                acts.addView(vb, vl);
+                if (r.status == Meters.SENT || Meters.CLOSED.containsKey(r.key)) {
+                    TextView pb = label("\uD83D\uDCF7  Voir dans Cl\u00F4tur\u00E9es", 13, 0xFF0F4D2E, true);
+                    pb.setGravity(android.view.Gravity.CENTER);
+                    pb.setPadding(dp(12), dp(7), dp(12), dp(7));
+                    pb.setBackground(shape(0xFFCDEBDB, 12));
+                    pb.setClickable(true);
+                    pb.setOnClickListener(v -> openPhoto(rr));
+                    acts.addView(pb, new LinearLayout.LayoutParams(-2, -2));
+                }
+                int np = Meters.photoNames(rr).size();
+                if (np > 0) {
+                    TextView vb = label("\uD83D\uDDBC  Photo" + (np > 1 ? "s (" + np + ")" : ""), 13, 0xFFFFFFFF, true);
+                    vb.setGravity(android.view.Gravity.CENTER);
+                    vb.setPadding(dp(12), dp(7), dp(12), dp(7));
+                    vb.setBackground(shape(0xFF2F6BFF, 12));
+                    vb.setClickable(true);
+                    vb.setOnClickListener(v -> {
+                        Intent pi = new Intent(TableActivity.this, PhotoViewerActivity.class);
+                        pi.putExtra(PhotoViewerActivity.EXTRA_KEY, rr.key);
+                        startActivity(pi);
+                    });
+                    LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(-2, -2);
+                    if (acts.getChildCount() > 0) vl.leftMargin = dp(8);
+                    acts.addView(vb, vl);
+                }
             }
             if (isNeg || isHigh) {
                 TextView eb = label("\u270E  Corriger l'ancien index", 13, isNeg ? 0xFF8E1B1B : 0xFF8A5200, true);
