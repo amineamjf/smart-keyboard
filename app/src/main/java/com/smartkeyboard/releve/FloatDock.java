@@ -43,6 +43,58 @@ final class FloatDock {
         return c.getSharedPreferences("cfg", Context.MODE_PRIVATE);
     }
 
+    private static int ci(Context c, String k, int def) {
+        try {
+            return prefs(c).getInt(k, def);
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
+    private static void setI(Context c, String k, int v) {
+        try {
+            prefs(c).edit().putInt(k, v).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Champs visibles de la carte Client: 1 nom, 2 adresse, 4 contrat, 8 tournee + avancement. */
+    private static int fields(Context c) {
+        return ci(c, "fd_f", 15);
+    }
+
+    private static void rebuildCard(final ScanService s) {
+        UI.post(() -> {
+            try {
+                removeCard(s);
+                addCard(s);
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private static TextView small(Context c, String t, boolean on, final Runnable a) {
+        TextView v = new TextView(c);
+        v.setText(t);
+        v.setTextSize(10);
+        v.setTypeface(Typeface.DEFAULT_BOLD);
+        v.setGravity(Gravity.CENTER);
+        v.setIncludeFontPadding(false);
+        v.setTextColor(on ? 0xFFFFFFFF : 0xFFCFE0FF);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(c, 10));
+        g.setColor(on ? 0xFF2F6BFF : 0xFF1E2C55);
+        v.setBackground(g);
+        v.setClickable(true);
+        v.setOnClickListener(x -> {
+            try {
+                a.run();
+            } catch (Throwable ignored) {
+            }
+        });
+        return v;
+    }
+
     static boolean clientOn(Context c) {
         try {
             return prefs(c).getBoolean("fd_client", false);
@@ -375,7 +427,9 @@ final class FloatDock {
             final WindowManager w = wm(s);
             DisplayMetrics dm = new DisplayMetrics();
             w.getDefaultDisplay().getRealMetrics(dm);
-            int cw = Math.min(dp(s, 300), (int) (dm.widthPixels * 0.92f));
+            int cw = Math.max(dp(s, 150), Math.min(dp(s, ci(s, "fd_cw", 280)), (int) (dm.widthPixels * 0.96f)));
+            final float sc = Math.max(0.6f, Math.min(1.8f, ci(s, "fd_cs", 100) / 100f));
+            final boolean showSet = ci(s, "fd_cset", 0) == 1;
             LinearLayout box = new LinearLayout(s);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(dp(s, 12), dp(s, 8), dp(s, 12), dp(s, 11));
@@ -408,21 +462,80 @@ final class FloatDock {
                 setClient(s, false);
                 removeCard(s);
             });
+            TextView gear = new TextView(s);
+            gear.setText("\u2699");
+            gear.setTextSize(14);
+            gear.setTextColor(0xFFCFE0FF);
+            gear.setGravity(Gravity.CENTER);
+            GradientDrawable gg = new GradientDrawable();
+            gg.setShape(GradientDrawable.OVAL);
+            gg.setColor(showSet ? 0xFF2F6BFF : 0xFF1E2C55);
+            gear.setBackground(gg);
+            gear.setClickable(true);
+            gear.setOnClickListener(v -> {
+                setI(s, "fd_cset", showSet ? 0 : 1);
+                rebuildCard(s);
+            });
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(dp(s, 26), dp(s, 26));
+            gl.rightMargin = dp(s, 6);
+            head.addView(gear, gl);
             head.addView(min, new LinearLayout.LayoutParams(dp(s, 26), dp(s, 26)));
             box.addView(head, new LinearLayout.LayoutParams(-1, -2));
+            if (showSet) {
+                final int f0 = fields(s);
+                LinearLayout r1 = new LinearLayout(s);
+                String[] fl = {"Nom", "Adresse", "Contrat", "Tourn\u00E9e"};
+                for (int i = 0; i < 4; i++) {
+                    final int bit = 1 << i;
+                    TextView c1 = small(s, fl[i], (f0 & bit) != 0, () -> {
+                        int nf = fields(s) ^ bit;
+                        if (nf == 0) nf = bit;
+                        setI(s, "fd_f", nf);
+                        rebuildCard(s);
+                    });
+                    LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, dp(s, 24), 1f);
+                    l1.rightMargin = dp(s, 3);
+                    r1.addView(c1, l1);
+                }
+                LinearLayout.LayoutParams r1p = new LinearLayout.LayoutParams(-1, -2);
+                r1p.topMargin = dp(s, 5);
+                box.addView(r1, r1p);
+                LinearLayout r2 = new LinearLayout(s);
+                String[] bl = {"A\u2212", "A+", "\u2194\u2212", "\u2194+"};
+                for (int i = 0; i < 4; i++) {
+                    final int k = i;
+                    TextView c2 = small(s, bl[i], false, () -> {
+                        if (k == 0) setI(s, "fd_cs", Math.max(60, ci(s, "fd_cs", 100) - 10));
+                        else if (k == 1) setI(s, "fd_cs", Math.min(180, ci(s, "fd_cs", 100) + 10));
+                        else if (k == 2) setI(s, "fd_cw", Math.max(150, ci(s, "fd_cw", 280) - 20));
+                        else setI(s, "fd_cw", Math.min(420, ci(s, "fd_cw", 280) + 20));
+                        rebuildCard(s);
+                    });
+                    LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, dp(s, 26), 1f);
+                    l2.rightMargin = dp(s, 3);
+                    r2.addView(c2, l2);
+                }
+                LinearLayout.LayoutParams r2p = new LinearLayout.LayoutParams(-1, -2);
+                r2p.topMargin = dp(s, 4);
+                box.addView(r2, r2p);
+            }
             cName = new TextView(s);
-            cName.setTextSize(18);
+            cName.setTextSize(18 * sc);
+            cName.setMaxLines(2);
+            cName.setEllipsize(android.text.TextUtils.TruncateAt.END);
             cName.setTypeface(Typeface.DEFAULT_BOLD);
             cName.setTextColor(0xFFFFFFFF);
             box.addView(cName, new LinearLayout.LayoutParams(-1, -2));
             cAddr = new TextView(s);
-            cAddr.setTextSize(13);
+            cAddr.setTextSize(13 * sc);
+            cAddr.setMaxLines(3);
+            cAddr.setEllipsize(android.text.TextUtils.TruncateAt.END);
             cAddr.setTextColor(0xFFDCE6FF);
             LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
             al.topMargin = dp(s, 3);
             box.addView(cAddr, al);
             cChips = new TextView(s);
-            cChips.setTextSize(10);
+            cChips.setTextSize(10 * sc);
             cChips.setTypeface(Typeface.DEFAULT_BOLD);
             cChips.setTextColor(0xFFCFE0FF);
             cChips.setLetterSpacing(0.05f);
@@ -506,17 +619,23 @@ final class FloatDock {
                 cChips.setText("");
                 return;
             }
+            int f = ci(card.getContext(), "fd_f", 15);
             String nm = nz(Meters.nameOf(r)), ad = nz(Meters.addressOf(r));
-            cName.setText(nm.isEmpty() ? "—" : nm);
-            cAddr.setText(ad.isEmpty() ? "—" : "📍 " + ad);
+            cName.setVisibility((f & 1) != 0 ? View.VISIBLE : View.GONE);
+            cAddr.setVisibility((f & 2) != 0 ? View.VISIBLE : View.GONE);
+            cName.setText(nm.isEmpty() ? "\u2014" : nm);
+            cAddr.setText(ad.isEmpty() ? "\u2014" : "\uD83D\uDCCD " + ad);
             StringBuilder sb = new StringBuilder();
             String ct = nz(Meters.contractOf(r));
-            if (!ct.isEmpty()) sb.append("CONTRAT ").append(ct);
-            String tour = nz(Meters.tourneeOf(r));
-            if (!tour.isEmpty()) sb.append(sb.length() > 0 ? "   •   " : "").append(tour);
-            int[] pr = progress(r);
-            if (pr[1] > 0) sb.append(sb.length() > 0 ? "   •   " : "").append(pr[0]).append(" / ").append(pr[1]);
+            if ((f & 4) != 0 && !ct.isEmpty()) sb.append("CONTRAT ").append(ct);
+            if ((f & 8) != 0) {
+                String tour = nz(Meters.tourneeOf(r));
+                if (!tour.isEmpty()) sb.append(sb.length() > 0 ? "   \u2022   " : "").append(tour);
+                int[] pr = progress(r);
+                if (pr[1] > 0) sb.append(sb.length() > 0 ? "   \u2022   " : "").append(pr[0]).append(" / ").append(pr[1]);
+            }
             cChips.setText(sb.toString());
+            cChips.setVisibility(sb.length() == 0 ? View.GONE : View.VISIBLE);
         } catch (Throwable ignored) {
         }
     }

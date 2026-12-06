@@ -108,6 +108,20 @@ final class QuickPanel extends LinearLayout {
         return t;
     }
 
+    /** Une seule ligne, la taille du texte s'adapte a la largeur disponible (jamais de retour a la ligne). */
+    private TextView fit(TextView t, float maxSp, float minSp) {
+        t.setSingleLine(true);
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        try {
+            t.setAutoSizeTextTypeUniformWithConfiguration(Math.round(minSp), Math.round(maxSp), 1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP);
+        } catch (Throwable ignored) {
+            t.setTextSize(Math.min(maxSp, 16));
+        }
+        return t;
+    }
+
     private TextView button(String label, int bg, int fg, float sp, final Runnable a) {
         TextView t = tv(label, sp, fg, true);
         t.setGravity(Gravity.CENTER);
@@ -234,14 +248,6 @@ final class QuickPanel extends LinearLayout {
         body.addView(sel == null ? searchSide() : enterSide(), lw);
         body.addView(pad(), w(0, -1, 1f));
         addView(body, w(-1, 0, 1f));
-        if (sel != null) {
-            View ab = actionBar();
-            if (ab != null) {
-                LinearLayout.LayoutParams al = w(-1, dp(44), 0f);
-                al.setMargins(0, dp(3), 0, 0);
-                addView(ab, al);
-            }
-        }
     }
 
     private TextView pill(String label, final Runnable a) {
@@ -272,6 +278,7 @@ final class QuickPanel extends LinearLayout {
         TextView disp = tv(q.length() == 0 ? "N\u00B0, contrat ou nom" : q.toString(), q.length() == 0 ? 16 : (q.length() > 9 ? 19 : 26),
                 q.length() == 0 ? cDim : cText, q.length() != 0);
         disp.setGravity(Gravity.CENTER_VERTICAL);
+        fit(disp, q.length() == 0 ? 15 : 26, 12);
         LinearLayout field = new LinearLayout(getContext());
         field.setOrientation(HORIZONTAL);
         field.setGravity(Gravity.CENTER_VERTICAL);
@@ -384,7 +391,8 @@ final class QuickPanel extends LinearLayout {
                 mid.setOrientation(VERTICAL);
                 TextView nm1 = tv(r.compteur + (Meters.isOffApp(r) ? "  \u2709" : ""), 19, cText, true);
                 nm1.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-                mid.addView(nm1);
+                fit(nm1, 20, 11);
+                mid.addView(nm1, new LinearLayout.LayoutParams(-1, -2));
                 String sub = Meters.nameOf(r);
                 String tr = Meters.tourneeOf(r);
                 if (tr != null && !tr.isEmpty()) sub = (sub.isEmpty() ? "" : sub + " \u00B7 ") + tr;
@@ -445,6 +453,7 @@ final class QuickPanel extends LinearLayout {
         l1.setGravity(Gravity.CENTER_VERTICAL);
         TextView num = tv(sel.compteur, 22, cText, true);
         num.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        fit(num, 22, 12);
         l1.addView(num, w(0, -2, 1f));
         String tr = Meters.tourneeOf(sel);
         if (tr != null && !tr.isEmpty()) {
@@ -532,23 +541,35 @@ final class QuickPanel extends LinearLayout {
         TextView hv = tv(nb.length() == 0 ? "NOUVEL INDEX" : nb.toString(), nb.length() == 0 ? 12 : 32,
                 nb.length() == 0 ? cDim : (light ? 0xFF0B1226 : 0xFFFFFFFF), true);
         hv.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        hero.addView(hv);
-        LinearLayout.LayoutParams hp = w(-1, dp(58), 0f);
+        fit(hv, nb.length() == 0 ? 13 : 32, nb.length() == 0 ? 10 : 16);
+        hv.setGravity(Gravity.CENTER);
+        hero.addView(hv, new LinearLayout.LayoutParams(-1, -2));
+        hero.setPadding(dp(6), 0, dp(6), 0);
+        LinearLayout.LayoutParams hp = w(-1, dp(50), 0f);
         hp.setMargins(0, dp(3), 0, 0);
         col.addView(hero, hp);
+        // boutons: Enregistrer / Photo / RV2 / App (dans la colonne de gauche, toujours visibles)
+        try {
+            View ab = actionBar();
+            if (ab != null) {
+                LinearLayout.LayoutParams al = w(-1, dp(42), 0f);
+                al.setMargins(0, dp(3), 0, 0);
+                col.addView(ab, al);
+            }
+        } catch (Throwable ignored) {
+        }
         return col;
     }
 
     /** Barre du bas: Enregistrer (large) + Photo / RV2 / App (carres de 48 dp). */
     private View actionBar() {
         final int st = QuickLogic.state(sel);
-        if (st == QuickLogic.S_CLOSED) return null;
         final boolean inApp = st == QuickLogic.S_ENTERED || (!Meters.isOffApp(sel) && sel.status != Meters.NODATA);
         LinearLayout acts = new LinearLayout(getContext());
         acts.setOrientation(HORIZONTAL);
         TextView save = button(confirmLower ? "Confirmer" : "Enregistrer",
                 confirmLower ? cAmber : (inApp ? cCard : cGreen),
-                confirmLower ? 0xFFFFFFFF : (inApp ? cText : 0xFFFFFFFF), 15,
+                confirmLower ? 0xFFFFFFFF : (inApp ? cText : 0xFFFFFFFF), 12,
                 new Runnable() {
                     @Override
                     public void run() {
@@ -560,13 +581,14 @@ final class QuickPanel extends LinearLayout {
             sg.setStroke(dp(1.5f), cEdge());
             save.setBackground(sg);
         }
-        acts.addView(save, w(0, -1, 1f));
+        if (st != QuickLogic.S_CLOSED) acts.addView(save, w(0, -1, 1f));
+        else acts.addView(new View(getContext()), w(0, -1, 1f));
         final String key = sel.key;
         final boolean glowApp = inApp || st == QuickLogic.S_ENTERED;
         final Meters.Row rr = sel;
         int np = 0;
         for (String ph : rr.photos.split(";")) if (ph.trim().toLowerCase().endsWith(".jpg")) np++;
-        LinearLayout.LayoutParams cl = w(dp(48), -1, 0f);
+        LinearLayout.LayoutParams cl = w(dp(40), -1, 0f);
         cl.setMargins(dp(3), 0, 0, 0);
         acts.addView(iconBtn(OptUi.CAMERA, "Photo", cCard, cText, np, new Runnable() {
             @Override
@@ -574,7 +596,7 @@ final class QuickPanel extends LinearLayout {
                 host.photo(rr);
             }
         }), cl);
-        LinearLayout.LayoutParams rl = w(dp(48), -1, 0f);
+        LinearLayout.LayoutParams rl = w(dp(40), -1, 0f);
         rl.setMargins(dp(3), 0, 0, 0);
         acts.addView(iconBtn(OptUi.ARROWUR, "RV2", VIOLET, 0xFFFFFFFF, 0, new Runnable() {
             @Override
@@ -582,7 +604,7 @@ final class QuickPanel extends LinearLayout {
                 host.rv2(rr, null);
             }
         }), rl);
-        LinearLayout.LayoutParams ol = w(dp(48), -1, 0f);
+        LinearLayout.LayoutParams ol = w(dp(40), -1, 0f);
         ol.setMargins(dp(3), 0, 0, 0);
         View open = iconBtn(OptUi.EXT, "App", glowApp ? 0xFF1DB954 : cCard, glowApp ? 0xFFFFFFFF : cText, 0,
                 new Runnable() {
