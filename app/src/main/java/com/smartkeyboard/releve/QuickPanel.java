@@ -8,6 +8,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -82,7 +83,7 @@ final class QuickPanel extends LinearLayout {
     }
 
     int heightPx() {
-        return Math.round(300 * d);
+        return Math.round(304 * d);
     }
 
     // ---------------------------------------------------------------- petits outils
@@ -129,11 +130,11 @@ final class QuickPanel extends LinearLayout {
         LinearLayout in = new LinearLayout(getContext());
         in.setOrientation(VERTICAL);
         in.setGravity(Gravity.CENTER);
-        in.addView(new OptUi.Icon(getContext(), icon, fg), new LinearLayout.LayoutParams(dp(22), dp(22)));
-        TextView t = tv(label, 10, fg, true);
+        in.addView(new OptUi.Icon(getContext(), icon, fg), new LinearLayout.LayoutParams(dp(17), dp(17)));
+        TextView t = tv(label, 8.5f, fg, true);
         t.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
-        tl.setMargins(0, dp(2), 0, 0);
+        tl.setMargins(0, dp(1), 0, 0);
         in.addView(t, tl);
         f.addView(in, new FrameLayout.LayoutParams(-1, -1));
         if (badge > 0) {
@@ -187,56 +188,94 @@ final class QuickPanel extends LinearLayout {
     // ---------------------------------------------------------------- interface
     private void rebuild() {
         removeAllViews();
-        // barre du haut
+        setBackgroundColor(cBg);
+        setPadding(dp(3), dp(3), dp(3), dp(3));
+        // barre du haut (30 dp)
         LinearLayout top = new LinearLayout(getContext());
         top.setOrientation(HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(12), 0, dp(6), 0);
-        String title = sel == null ? "Saisie rapide" : sel.compteur;
-        top.addView(tv(title, 16, cText, true), w(0, -2, 1f));
-        if (sel != null) {
-            top.addView(button("\u2039 Chercher", cCard, cText, 13, new Runnable() {
-                @Override
-                public void run() {
+        top.setPadding(dp(8), 0, dp(2), 0);
+        top.addView(new OptUi.Icon(getContext(), OptUi.SEARCH, cText), new LinearLayout.LayoutParams(dp(14), dp(14)));
+        TextView ttl = tv("SAISIE RAPIDE", 11, cText, true);
+        ttl.setLetterSpacing(0.09f);
+        LinearLayout.LayoutParams tl0 = w(0, -2, 1f);
+        tl0.setMargins(dp(6), 0, 0, 0);
+        top.addView(ttl, tl0);
+        top.addView(pill(sel != null ? "\u2039 Chercher" : "\u2039 Clavier", new Runnable() {
+            @Override
+            public void run() {
+                if (sel != null) {
                     dropCreated();
                     sel = null;
                     nb.setLength(0);
                     confirmLower = false;
                     rebuild();
+                } else {
+                    dropCreated();
+                    host.close();
                 }
-            }), w(dp(92), dp(30), 0f));
-        }
-        TextView x = button("\u2715", cCard, cText, 15, new Runnable() {
+            }
+        }), w(-2, dp(26), 0f));
+        LinearLayout.LayoutParams xl = w(dp(26), dp(26), 0f);
+        xl.setMargins(dp(4), 0, 0, 0);
+        top.addView(pill("\u2715", new Runnable() {
             @Override
             public void run() {
                 dropCreated();
                 host.close();
             }
-        });
-        LinearLayout.LayoutParams xl = w(dp(40), dp(30), 0f);
-        xl.setMargins(dp(8), 0, 0, 0);
-        top.addView(x, xl);
-        addView(top, w(-1, dp(40), 0f));
+        }), xl);
+        addView(top, w(-1, dp(30), 0f));
 
         LinearLayout body = new LinearLayout(getContext());
         body.setOrientation(HORIZONTAL);
-        body.setPadding(dp(8), 0, dp(8), dp(6));
-        body.addView(sel == null ? searchSide() : enterSide(), w(0, -1, 1.25f));
+        LinearLayout.LayoutParams lw = w(0, -1, 1.38f);
+        lw.setMargins(0, 0, dp(3), 0);
+        body.addView(sel == null ? searchSide() : enterSide(), lw);
         body.addView(pad(), w(0, -1, 1f));
         addView(body, w(-1, 0, 1f));
+        if (sel != null) {
+            View ab = actionBar();
+            if (ab != null) {
+                LinearLayout.LayoutParams al = w(-1, dp(44), 0f);
+                al.setMargins(0, dp(3), 0, 0);
+                addView(ab, al);
+            }
+        }
+    }
+
+    private TextView pill(String label, final Runnable a) {
+        TextView t = tv(label, 11, cText, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(10), 0, dp(10), 0);
+        GradientDrawable g = shape(cCard, 13);
+        g.setStroke(dp(1.5f), cEdge());
+        t.setBackground(g);
+        t.setClickable(true);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                a.run();
+            }
+        });
+        return t;
+    }
+
+    private int cEdge() {
+        return cBg == 0xFFE4E8F0 || (cBg & 0xFF) > 0x80 ? 0xFFB9C3D6 : 0xFF343B4B;
     }
 
     private View searchSide() {
         LinearLayout col = new LinearLayout(getContext());
         col.setOrientation(VERTICAL);
-        col.setPadding(0, 0, dp(8), 0);
         TextView disp = tv(q.length() == 0 ? "N\u00B0, contrat ou nom" : q.toString(), q.length() == 0 ? 16 : (q.length() > 9 ? 19 : 26),
                 q.length() == 0 ? cDim : cText, q.length() != 0);
         disp.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout field = new LinearLayout(getContext());
         field.setOrientation(HORIZONTAL);
         field.setGravity(Gravity.CENTER_VERTICAL);
-        field.setPadding(dp(12), 0, dp(12), 0);
+        field.setPadding(dp(10), 0, dp(6), 0);
         GradientDrawable fg = shape(cCard, 12);
         fg.setStroke(dp(2), cAccent);
         field.setBackground(fg);
@@ -256,8 +295,8 @@ final class QuickPanel extends LinearLayout {
             }
         });
         field.addView(mode, w(dp(40), dp(24), 0f));
-        col.addView(field, w(-1, dp(46), 0f));
-        ArrayList<Meters.Row> rs = QuickLogic.search(Meters.ROWS, q.toString(), 3);
+        col.addView(field, w(-1, dp(40), 0f));
+        ArrayList<Meters.Row> rs = QuickLogic.search(Meters.ROWS, q.toString(), 60);
         if (q.length() > 0 && rs.isEmpty()) {
             LinearLayout msg = new LinearLayout(getContext());
             msg.setOrientation(HORIZONTAL);
@@ -319,35 +358,72 @@ final class QuickPanel extends LinearLayout {
                 col.addView(rvn, rn);
             }
         }
-        for (final Meters.Row r : rs) {
-            LinearLayout card = new LinearLayout(getContext());
-            card.setOrientation(VERTICAL);
-            card.setPadding(dp(12), dp(7), dp(12), dp(7));
-            GradientDrawable cg = shape(cCard, 12);
-            if (rs.size() == 1) cg.setStroke(dp(2), cAccent);
-            card.setBackground(cg);
-            int stc = QuickLogic.state(r);
-            String line1 = r.compteur + (Meters.isOffApp(r) ? "   \u2709" : "")
-                    + (stc == QuickLogic.S_CLOSED ? "   \u2714 cl\u00F4tur\u00E9" : stc == QuickLogic.S_ENTERED ? "   \u270E saisi" : "");
-            card.addView(tv(line1, 16, cText, true));
-            String nm = Meters.nameOf(r);
-            if (!nm.isEmpty()) card.addView(tv(nm, 12, cDim, false));
-            card.addView(tv("Ancien : " + (r.oldIdx.isEmpty() ? "-" : r.oldIdx)
-                    + (r.newIdx.isEmpty() ? "" : "   Nouveau : " + r.newIdx), 12, cDim, false));
-            card.setClickable(true);
-            card.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    sel = r;
-                    nb.setLength(0);
-                    confirmLower = false;
-                    rebuild();
-                }
-            });
-            LinearLayout.LayoutParams lp = w(-1, -2, 0f);
-            lp.setMargins(0, dp(6), 0, 0);
-            col.addView(card, lp);
+        if (!rs.isEmpty()) {
+            final ScrollView sv = new ScrollView(getContext());
+            sv.setVerticalScrollBarEnabled(true);
+            sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            sv.setFillViewport(false);
+            LinearLayout lst = new LinearLayout(getContext());
+            lst.setOrientation(VERTICAL);
+            for (final Meters.Row r : rs) {
+                LinearLayout row = new LinearLayout(getContext());
+                row.setOrientation(HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(9), 0, dp(12), 0);
+                GradientDrawable cg = shape(cCard, 12);
+                cg.setStroke(dp(1.5f), cEdge());
+                row.setBackground(cg);
+                int stc = QuickLogic.state(r);
+                View dot = new View(getContext());
+                int dc = stc == QuickLogic.S_CLOSED ? cGreen : (stc == QuickLogic.S_ENTERED ? cAmber : 0xFF9AA6BF);
+                dot.setBackground(shape(dc, 5));
+                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(9), dp(9));
+                dl.setMargins(0, 0, dp(8), 0);
+                row.addView(dot, dl);
+                LinearLayout mid = new LinearLayout(getContext());
+                mid.setOrientation(VERTICAL);
+                TextView nm1 = tv(r.compteur + (Meters.isOffApp(r) ? "  \u2709" : ""), 19, cText, true);
+                nm1.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+                mid.addView(nm1);
+                String sub = Meters.nameOf(r);
+                String tr = Meters.tourneeOf(r);
+                if (tr != null && !tr.isEmpty()) sub = (sub.isEmpty() ? "" : sub + " \u00B7 ") + tr;
+                TextView st1 = tv(sub, 10, cDim, false);
+                st1.setSingleLine(true);
+                st1.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                mid.addView(st1);
+                row.addView(mid, w(0, -2, 1f));
+                TextView old = tv(r.newIdx.isEmpty() ? (r.oldIdx.isEmpty() ? "-" : r.oldIdx) : r.newIdx, 15, r.newIdx.isEmpty() ? cAccent : cGreen, true);
+                old.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+                row.addView(old, w(-2, -2, 0f));
+                row.setClickable(true);
+                row.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        sel = r;
+                        nb.setLength(0);
+                        confirmLower = false;
+                        rebuild();
+                    }
+                });
+                LinearLayout.LayoutParams rl = w(-1, dp(48), 0f);
+                rl.setMargins(0, dp(3), dp(6), 0);
+                lst.addView(row, rl);
+            }
+            sv.addView(lst, new ScrollView.LayoutParams(-1, -2));
+            FrameLayout fl = new FrameLayout(getContext());
+            fl.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+            if (rs.size() > 3) {
+                TextView cnt = tv(rs.size() + " r\u00E9sultats \u2195", 9, 0xFFFFFFFF, true);
+                cnt.setGravity(Gravity.CENTER);
+                cnt.setPadding(dp(8), dp(2), dp(8), dp(2));
+                cnt.setBackground(shape(cAccent, 9));
+                FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+                cl.setMargins(0, 0, dp(12), dp(3));
+                fl.addView(cnt, cl);
+            }
+            col.addView(fl, w(-1, 0, 1f));
         }
         return col;
     }
@@ -355,34 +431,59 @@ final class QuickPanel extends LinearLayout {
     private View enterSide() {
         LinearLayout col = new LinearLayout(getContext());
         col.setOrientation(VERTICAL);
-        col.setPadding(0, 0, dp(8), 0);
-        LinearLayout card = new LinearLayout(getContext());
-        card.setOrientation(VERTICAL);
-        card.setPadding(dp(12), dp(6), dp(12), dp(6));
-        card.setBackground(shape(cCard, 12));
-        String nm = Meters.nameOf(sel);
-        if (!nm.isEmpty()) card.addView(tv(nm, 13, cText, true));
-        String ad = Meters.addressOf(sel);
-        if (!ad.isEmpty()) card.addView(tv(ad, 11, cDim, false));
-        card.addView(tv("Ancien index : " + (sel.oldIdx.isEmpty() ? "-" : sel.oldIdx), 13, cDim, false));
-        col.addView(card, w(-1, -2, 0f));
-
-        TextView disp = tv(nb.length() == 0 ? "Nouvel index" : nb.toString(), nb.length() == 0 ? 16 : 28,
-                nb.length() == 0 ? cDim : cGreen, nb.length() != 0);
-        disp.setGravity(Gravity.CENTER_VERTICAL);
-        disp.setPadding(dp(12), 0, dp(12), 0);
-        disp.setBackground(shape(cCard, 12));
-        LinearLayout.LayoutParams dl = w(-1, dp(46), 0f);
-        dl.setMargins(0, dp(6), 0, 0);
-        col.addView(disp, dl);
-
         final int st = QuickLogic.state(sel);
         final Meters.Closed cz = QuickLogic.closedOf(sel);
         final boolean inApp = st == QuickLogic.S_ENTERED || (st != QuickLogic.S_CLOSED && !Meters.isOffApp(sel) && sel.status != Meters.NODATA);
-        final TextView chk = tv((placeAfter ? "\u2713  " : "") + "Apr\u00E8s le dernier compteur lu", 12,
+        // fiche compteur
+        LinearLayout card = new LinearLayout(getContext());
+        card.setOrientation(VERTICAL);
+        card.setPadding(dp(9), dp(6), dp(9), dp(6));
+        GradientDrawable cgd = shape(cCard, 12);
+        cgd.setStroke(dp(1.5f), cEdge());
+        card.setBackground(cgd);
+        LinearLayout l1 = new LinearLayout(getContext());
+        l1.setGravity(Gravity.CENTER_VERTICAL);
+        TextView num = tv(sel.compteur, 22, cText, true);
+        num.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        l1.addView(num, w(0, -2, 1f));
+        String tr = Meters.tourneeOf(sel);
+        if (tr != null && !tr.isEmpty()) {
+            TextView chip = tv(tr, 9, 0xFFFFFFFF, true);
+            chip.setPadding(dp(6), dp(2), dp(6), dp(2));
+            chip.setBackground(shape(cAccent, 6));
+            l1.addView(chip, w(-2, -2, 0f));
+        }
+        card.addView(l1, w(-1, -2, 0f));
+        String nm = Meters.nameOf(sel);
+        if (!nm.isEmpty()) {
+            TextView t = tv(nm, 12, cText, true);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(t);
+        }
+        String ad = Meters.addressOf(sel);
+        if (!ad.isEmpty()) {
+            TextView t = tv(ad, 10, cDim, false);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(t);
+        }
+        LinearLayout l3 = new LinearLayout(getContext());
+        l3.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout oldT = new LinearLayout(getContext());
+        oldT.setOrientation(VERTICAL);
+        oldT.setGravity(Gravity.CENTER);
+        GradientDrawable og = shape(cBg, 10);
+        og.setStroke(dp(2), cAccent);
+        oldT.setBackground(og);
+        TextView ov = tv(sel.oldIdx.isEmpty() ? "-" : sel.oldIdx, 17, cAccent, true);
+        ov.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        oldT.addView(ov);
+        l3.addView(oldT, w(dp(74), dp(30), 0f));
+        final TextView chk = tv((placeAfter ? "\u2713  " : "") + "Apr\u00E8s le dernier lu", 10,
                 placeAfter ? 0xFFFFFFFF : cText, true);
-        chk.setPadding(dp(12), dp(5), dp(12), dp(5));
-        chk.setBackground(shape(placeAfter ? cGreen : cCard, 14));
+        chk.setGravity(Gravity.CENTER);
+        chk.setBackground(shape(placeAfter ? cGreen : cBg, 9));
         chk.setClickable(true);
         chk.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -391,38 +492,63 @@ final class QuickPanel extends LinearLayout {
                 rebuild();
             }
         });
+        LinearLayout.LayoutParams chl = w(0, dp(26), 1f);
+        chl.setMargins(dp(6), 0, 0, 0);
+        if (st != QuickLogic.S_CLOSED && st != QuickLogic.S_ENTERED && !inApp) l3.addView(chk, chl);
+        LinearLayout.LayoutParams l3p = w(-1, -2, 0f);
+        l3p.setMargins(0, dp(4), 0, 0);
+        card.addView(l3, l3p);
+        col.addView(card, w(-1, 0, 1f));
+
+        // messages d'etat (uniquement quand il y en a un)
+        String hintTxt = null;
+        int hintCol = cGreen;
         if (st == QuickLogic.S_CLOSED) {
-            TextView hint = tv("\u2714 D\u00E9j\u00E0 cl\u00F4tur\u00E9 dans l'application : " + cz.idx
-                    + (cz.date.isEmpty() ? "" : " (" + cz.date + ")") + ". Rien \u00E0 faire.", 13, cGreen, true);
-            hint.setPadding(dp(4), dp(6), 0, dp(4));
-            col.addView(hint, w(-1, -2, 0f));
+            hintTxt = "\u2714 D\u00E9j\u00E0 cl\u00F4tur\u00E9 : " + cz.idx + (cz.date.isEmpty() ? "" : " (" + cz.date + ")");
         } else if (st == QuickLogic.S_ENTERED) {
-            TextView hint = tv("\u270E Index saisi : " + sel.newIdx + ", pas encore cl\u00F4tur\u00E9 dans le journal. V\u00E9rifiez avec App \u2197.",
-                    12, cAmber, true);
-            hint.setPadding(dp(4), dp(6), 0, dp(4));
-            col.addView(hint, w(-1, -2, 0f));
+            hintTxt = "\u270E Saisi : " + sel.newIdx + ", pas encore cl\u00F4tur\u00E9. V\u00E9rifiez avec App.";
+            hintCol = cAmber;
         } else if (inApp) {
-            TextView hint = tv("\u2714 Ce compteur est dans l'application : ouvrez-le avec App \u2197 et saisissez l'index l\u00E0-bas.",
-                    12, cGreen, true);
-            hint.setPadding(dp(4), dp(6), 0, dp(4));
+            hintTxt = "\u2714 Dans l'application : ouvrez-le avec App.";
+        }
+        if (confirmLower) {
+            hintTxt = "\u26A0 Inf\u00E9rieur \u00E0 l'ancien. Appuyez encore sur Confirmer.";
+            hintCol = cRed;
+        }
+        if (hintTxt != null) {
+            TextView hint = tv(hintTxt, 10, hintCol, true);
+            hint.setPadding(dp(4), dp(3), dp(4), dp(1));
             col.addView(hint, w(-1, -2, 0f));
-        } else {
-            LinearLayout.LayoutParams chl = w(-2, -2, 0f);
-            chl.setMargins(0, dp(6), 0, dp(4));
-            col.addView(chk, chl);
         }
 
-        if (confirmLower) {
-            TextView warn = tv("\u26A0 Inf\u00E9rieur \u00E0 l'ancien index. Appuyez encore sur Enregistrer pour confirmer.",
-                    11, cRed, true);
-            warn.setPadding(dp(4), 0, 0, dp(2));
-            col.addView(warn, w(-1, -2, 0f));
-        }
+        // nouvel index (grand, a fort contraste)
+        LinearLayout hero = new LinearLayout(getContext());
+        hero.setOrientation(VERTICAL);
+        hero.setGravity(Gravity.CENTER);
+        boolean light = (cBg & 0xFF) > 0x80;
+        GradientDrawable hg = shape(light ? 0xFFFFFFFF : 0xFF26304D, 12);
+        hg.setStroke(dp(2.5f), light ? 0xFF0B1226 : 0xFF4A5A86);
+        hero.setBackground(hg);
+        TextView hv = tv(nb.length() == 0 ? "NOUVEL INDEX" : nb.toString(), nb.length() == 0 ? 12 : 32,
+                nb.length() == 0 ? cDim : (light ? 0xFF0B1226 : 0xFFFFFFFF), true);
+        hv.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        hero.addView(hv);
+        LinearLayout.LayoutParams hp = w(-1, dp(58), 0f);
+        hp.setMargins(0, dp(3), 0, 0);
+        col.addView(hero, hp);
+        return col;
+    }
+
+    /** Barre du bas: Enregistrer (large) + Photo / RV2 / App (carres de 48 dp). */
+    private View actionBar() {
+        final int st = QuickLogic.state(sel);
+        if (st == QuickLogic.S_CLOSED) return null;
+        final boolean inApp = st == QuickLogic.S_ENTERED || (!Meters.isOffApp(sel) && sel.status != Meters.NODATA);
         LinearLayout acts = new LinearLayout(getContext());
         acts.setOrientation(HORIZONTAL);
         TextView save = button(confirmLower ? "Confirmer" : "Enregistrer",
-                confirmLower ? cAmber : (inApp ? 0xFFF4F5F7 : cGreen),
-                confirmLower ? 0xFFFFFFFF : (inApp ? 0xFF14161B : 0xFFFFFFFF), inApp ? 13 : 15,
+                confirmLower ? cAmber : (inApp ? cCard : cGreen),
+                confirmLower ? 0xFFFFFFFF : (inApp ? cText : 0xFFFFFFFF), 15,
                 new Runnable() {
                     @Override
                     public void run() {
@@ -430,46 +556,44 @@ final class QuickPanel extends LinearLayout {
                     }
                 });
         if ((inApp || st == QuickLogic.S_ENTERED) && !confirmLower) {
-            GradientDrawable sg = shape(0xFFF4F5F7, 12);
-            sg.setStroke(dp(1), 0xFFB9BEC9);
+            GradientDrawable sg = shape(cCard, 12);
+            sg.setStroke(dp(1.5f), cEdge());
             save.setBackground(sg);
         }
-        if (st != QuickLogic.S_CLOSED) acts.addView(save, w(0, -1, 1f));
+        acts.addView(save, w(0, -1, 1f));
         final String key = sel.key;
         final boolean glowApp = inApp || st == QuickLogic.S_ENTERED;
         final Meters.Row rr = sel;
-        int np = rr.photos.isEmpty() ? 0 : rr.photos.split(";").length;
-        if (st != QuickLogic.S_CLOSED) {
-            LinearLayout.LayoutParams cl = w(dp(52), -1, 0f);
-            cl.setMargins(dp(6), 0, 0, 0);
-            acts.addView(iconBtn(OptUi.CAMERA, "Photo", cCard, cText, np, new Runnable() {
-                @Override
-                public void run() {
-                    host.photo(rr);
-                }
-            }), cl);
-            LinearLayout.LayoutParams rl = w(dp(52), -1, 0f);
-            rl.setMargins(dp(6), 0, 0, 0);
-            acts.addView(iconBtn(OptUi.ARROWUR, "RV2", VIOLET, 0xFFFFFFFF, 0, new Runnable() {
-                @Override
-                public void run() {
-                    host.rv2(rr, null);
-                }
-            }), rl);
-            LinearLayout.LayoutParams ol = w(dp(52), -1, 0f);
-            ol.setMargins(dp(6), 0, 0, 0);
-            View open = iconBtn(OptUi.EXT, "App", glowApp ? 0xFF1DB954 : cCard, glowApp ? 0xFFFFFFFF : cText, 0,
-                    new Runnable() {
-                        @Override
-                        public void run() {
-                            host.openInApp(key);
-                        }
-                    });
-            acts.addView(open, ol);
-            if (glowApp) glow(open, true);
-        }
-        col.addView(acts, w(-1, 0, 1f));
-        return col;
+        int np = 0;
+        for (String ph : rr.photos.split(";")) if (ph.trim().toLowerCase().endsWith(".jpg")) np++;
+        LinearLayout.LayoutParams cl = w(dp(48), -1, 0f);
+        cl.setMargins(dp(3), 0, 0, 0);
+        acts.addView(iconBtn(OptUi.CAMERA, "Photo", cCard, cText, np, new Runnable() {
+            @Override
+            public void run() {
+                host.photo(rr);
+            }
+        }), cl);
+        LinearLayout.LayoutParams rl = w(dp(48), -1, 0f);
+        rl.setMargins(dp(3), 0, 0, 0);
+        acts.addView(iconBtn(OptUi.ARROWUR, "RV2", VIOLET, 0xFFFFFFFF, 0, new Runnable() {
+            @Override
+            public void run() {
+                host.rv2(rr, null);
+            }
+        }), rl);
+        LinearLayout.LayoutParams ol = w(dp(48), -1, 0f);
+        ol.setMargins(dp(3), 0, 0, 0);
+        View open = iconBtn(OptUi.EXT, "App", glowApp ? 0xFF1DB954 : cCard, glowApp ? 0xFFFFFFFF : cText, 0,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        host.openInApp(key);
+                    }
+                });
+        acts.addView(open, ol);
+        if (glowApp) glow(open, true);
+        return acts;
     }
 
     /** Pulsation lumineuse douce du bouton App (le compteur existe dans l'application d'origine). */
@@ -539,14 +663,14 @@ final class QuickPanel extends LinearLayout {
             for (final String k : row) {
                 boolean ctl = k.equals("\u232B") || (k.equals("C") && !letters) || k.equals("CLR") || k.equals("ABC") || k.equals("123");
                 int bg = ctl ? cCard : cKey;
-                TextView t = button(k.equals("_") ? "\u2423" : k, bg, cText, letters ? 17 : 22, new Runnable() {
+                TextView t = button(k.equals("_") ? "\u2423" : k, bg, cText, letters ? 16 : 24, new Runnable() {
                     @Override
                     public void run() {
                         press(k);
                     }
                 });
                 LinearLayout.LayoutParams lp = w(0, -1, 1f);
-                lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+                lp.setMargins(dp(1), dp(1), dp(1), dp(1));
                 r.addView(t, lp);
             }
             col.addView(r, w(-1, 0, 1f));
