@@ -424,6 +424,10 @@ final class FloatDock {
 
     private static final int[] BLUES = {0xFF3B82F6, 0xFF2563EB, 0xFF1D4ED8, 0xFF1E3A8A, 0xFF0F1F55};
 
+    private static boolean chOn(Context c) {
+        return ci(c, "fd_ch", 64) > 0;
+    }
+
     private static int cardColor(Context c) {
         int lvl = Math.max(0, Math.min(BLUES.length - 1, ci(c, "fd_cd", 2)));
         int a = Math.max(15, Math.min(100, ci(c, "fd_ca", 70)));
@@ -449,7 +453,7 @@ final class FloatDock {
             root.addView(box, new FrameLayout.LayoutParams(-1, -2));
             cName = new TextView(s);
             cName.setTextSize(18 * sc);
-            cName.setMaxLines(2);
+            cName.setMaxLines(chOn(s) ? 3 : 2);
             cName.setEllipsize(android.text.TextUtils.TruncateAt.END);
             cName.setTypeface(Typeface.DEFAULT_BOLD);
             cName.setTextColor(0xFFFFFFFF);
@@ -458,7 +462,7 @@ final class FloatDock {
             box.addView(cName, new LinearLayout.LayoutParams(-1, -2));
             cAddr = new TextView(s);
             cAddr.setTextSize(13 * sc);
-            cAddr.setMaxLines(3);
+            cAddr.setMaxLines(chOn(s) ? 8 : 3);
             cAddr.setEllipsize(android.text.TextUtils.TruncateAt.END);
             cAddr.setTextColor(0xFFFFFFFF);
             cAddr.setShadowLayer(2f, 0, 1f, 0x99000000);
@@ -492,7 +496,7 @@ final class FloatDock {
                 LinearLayout.LayoutParams r1p = new LinearLayout.LayoutParams(-1, -2);
                 r1p.topMargin = dp(s, 5);
                 box.addView(r1, r1p);
-                String[] bl = {"A\u2212", "A+", "Opac\u2212", "Opac+", "Clair", "Fonc\u00E9", "Masquer"};
+                String[] bl = {"A\u2212", "A+", "Opac\u2212", "Opac+", "Clair", "Fonc\u00E9", "Haut. auto", "Masquer"};
                 LinearLayout r2 = new LinearLayout(s);
                 for (int i = 0; i < bl.length; i++) {
                     final int k = i;
@@ -509,6 +513,7 @@ final class FloatDock {
                         else if (k == 3) setI(s, "fd_ca", Math.min(100, ci(s, "fd_ca", 70) + 10));
                         else if (k == 4) setI(s, "fd_cd", Math.max(0, ci(s, "fd_cd", 2) - 1));
                         else if (k == 5) setI(s, "fd_cd", Math.min(BLUES.length - 1, ci(s, "fd_cd", 2) + 1));
+                        else if (k == 6) setI(s, "fd_ch", 0);
                         else {
                             setClient(s, false);
                             removeCard(s);
@@ -541,7 +546,8 @@ final class FloatDock {
             gp.rightMargin = dp(s, 1);
             root.addView(gear, gp);
 
-            final WindowManager.LayoutParams lp = params(cw, WindowManager.LayoutParams.WRAP_CONTENT);
+            final int chDp = ci(s, "fd_ch", 64);
+            final WindowManager.LayoutParams lp = params(cw, chDp > 0 ? dp(s, chDp) : WindowManager.LayoutParams.WRAP_CONTENT);
             lp.x = prefs(s).getInt("fd_cx", dp(s, 22));
             lp.y = prefs(s).getInt("fd_cy", dp(s, 140));
             lp.x = Math.max(0, Math.min(lp.x, dm.widthPixels - cw));
@@ -594,6 +600,52 @@ final class FloatDock {
                 }
             });
             root.addView(grip, new FrameLayout.LayoutParams(dp(s, 20), -1, Gravity.END));
+
+            View vgrip = new View(s) {
+                final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                @Override
+                protected void onDraw(Canvas c) {
+                    float d = getResources().getDisplayMetrics().density;
+                    p.setColor(0xCCFFFFFF);
+                    float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                    for (int i = -1; i <= 1; i++) c.drawCircle(cx + i * 6 * d, cy, 1.5f * d, p);
+                }
+            };
+            vgrip.setOnTouchListener(new View.OnTouchListener() {
+                float ry;
+                int sh;
+
+                @Override
+                public boolean onTouch(View v, MotionEvent e) {
+                    try {
+                        switch (e.getActionMasked()) {
+                            case MotionEvent.ACTION_DOWN:
+                                ry = e.getRawY();
+                                sh = root.getHeight();
+                                return true;
+                            case MotionEvent.ACTION_MOVE: {
+                                DisplayMetrics m2 = new DisplayMetrics();
+                                w.getDefaultDisplay().getRealMetrics(m2);
+                                int nh = sh + (int) (e.getRawY() - ry);
+                                nh = Math.max(dp(s, 36), Math.min(nh, (int) (m2.heightPixels * 0.8f)));
+                                lp.height = nh;
+                                w.updateViewLayout(root, lp);
+                                return true;
+                            }
+                            case MotionEvent.ACTION_UP:
+                            case MotionEvent.ACTION_CANCEL:
+                                setI(s, "fd_ch", Math.round(lp.height / s.getResources().getDisplayMetrics().density));
+                                return true;
+                            default:
+                                return true;
+                        }
+                    } catch (Throwable t) {
+                        return true;
+                    }
+                }
+            });
+            root.addView(vgrip, new FrameLayout.LayoutParams(-1, dp(s, 16), Gravity.BOTTOM));
 
             root.setOnTouchListener(new View.OnTouchListener() {
                 float rx, ry;
