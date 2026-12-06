@@ -108,17 +108,54 @@ final class QuickPanel extends LinearLayout {
         return t;
     }
 
-    /** Une seule ligne, la taille du texte s'adapte a la largeur disponible (jamais de retour a la ligne). */
-    private TextView fit(TextView t, float maxSp, float minSp) {
-        t.setSingleLine(true);
-        t.setMaxLines(1);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        try {
-            t.setAutoSizeTextTypeUniformWithConfiguration(Math.round(minSp), Math.round(maxSp), 1,
-                    android.util.TypedValue.COMPLEX_UNIT_SP);
-        } catch (Throwable ignored) {
-            t.setTextSize(Math.min(maxSp, 16));
+    /** Texte sur une seule ligne dont la taille diminue pour tenir dans la largeur (jamais de "..."). */
+    static final class FitTv extends TextView {
+        private float maxPx, minPx;
+
+        FitTv(Context c, float maxSp, float minSp) {
+            super(c);
+            float sd = c.getResources().getDisplayMetrics().scaledDensity;
+            maxPx = maxSp * sd;
+            minPx = minSp * sd;
+            setSingleLine(true);
+            setMaxLines(1);
+            setIncludeFontPadding(false);
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, maxPx);
         }
+
+        private void fitNow(int avail) {
+            if (avail <= 0) return;
+            CharSequence tx = getText();
+            if (tx == null || tx.length() == 0) return;
+            android.graphics.Paint p = new android.graphics.Paint(getPaint());
+            float sz = maxPx;
+            p.setTextSize(sz);
+            while (sz > minPx && p.measureText(tx.toString()) > avail) {
+                sz -= 1f;
+                p.setTextSize(sz);
+            }
+            if (Math.abs(getTextSize() - sz) > 0.5f) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sz);
+        }
+
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            int ws = MeasureSpec.getSize(wSpec);
+            if (MeasureSpec.getMode(wSpec) != MeasureSpec.UNSPECIFIED) fitNow(ws - getPaddingLeft() - getPaddingRight());
+            super.onMeasure(wSpec, hSpec);
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int ow, int oh) {
+            super.onSizeChanged(w, h, ow, oh);
+            fitNow(w - getPaddingLeft() - getPaddingRight());
+        }
+    }
+
+    private TextView fitTv(String s, float maxSp, float minSp, int color, boolean bold) {
+        FitTv t = new FitTv(getContext(), maxSp, minSp);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         return t;
     }
 
@@ -241,6 +278,30 @@ final class QuickPanel extends LinearLayout {
         }), xl);
         addView(top, w(-1, dp(30), 0f));
 
+        if (sel != null) {
+            LinearLayout nr = new LinearLayout(getContext());
+            nr.setOrientation(HORIZONTAL);
+            nr.setGravity(Gravity.CENTER_VERTICAL);
+            nr.setPadding(dp(10), 0, dp(6), 0);
+            GradientDrawable ng = shape(cCard, 12);
+            ng.setStroke(dp(1.5f), cEdge());
+            nr.setBackground(ng);
+            TextView num = fitTv(sel.compteur, 30, 14, cText, true);
+            num.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            nr.addView(num, w(0, -2, 1f));
+            String tr = Meters.tourneeOf(sel);
+            if (tr != null && !tr.isEmpty()) {
+                TextView chip = tv(tr, 10, 0xFFFFFFFF, true);
+                chip.setPadding(dp(7), dp(3), dp(7), dp(3));
+                chip.setBackground(shape(cAccent, 7));
+                LinearLayout.LayoutParams cp = w(-2, -2, 0f);
+                cp.setMargins(dp(6), 0, 0, 0);
+                nr.addView(chip, cp);
+            }
+            LinearLayout.LayoutParams nrp = w(-1, dp(36), 0f);
+            nrp.setMargins(0, 0, 0, dp(3));
+            addView(nr, nrp);
+        }
         LinearLayout body = new LinearLayout(getContext());
         body.setOrientation(HORIZONTAL);
         LinearLayout.LayoutParams lw = w(0, -1, 1.38f);
@@ -275,10 +336,9 @@ final class QuickPanel extends LinearLayout {
     private View searchSide() {
         LinearLayout col = new LinearLayout(getContext());
         col.setOrientation(VERTICAL);
-        TextView disp = tv(q.length() == 0 ? "N\u00B0, contrat ou nom" : q.toString(), q.length() == 0 ? 16 : (q.length() > 9 ? 19 : 26),
+        TextView disp = fitTv(q.length() == 0 ? "N\u00B0, contrat ou nom" : q.toString(), q.length() == 0 ? 15 : 26, 11,
                 q.length() == 0 ? cDim : cText, q.length() != 0);
         disp.setGravity(Gravity.CENTER_VERTICAL);
-        fit(disp, q.length() == 0 ? 15 : 26, 12);
         LinearLayout field = new LinearLayout(getContext());
         field.setOrientation(HORIZONTAL);
         field.setGravity(Gravity.CENTER_VERTICAL);
@@ -389,9 +449,8 @@ final class QuickPanel extends LinearLayout {
                 row.addView(dot, dl);
                 LinearLayout mid = new LinearLayout(getContext());
                 mid.setOrientation(VERTICAL);
-                TextView nm1 = tv(r.compteur + (Meters.isOffApp(r) ? "  \u2709" : ""), 19, cText, true);
+                TextView nm1 = fitTv(r.compteur + (Meters.isOffApp(r) ? "  \u2709" : ""), 20, 9, cText, true);
                 nm1.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-                fit(nm1, 20, 11);
                 mid.addView(nm1, new LinearLayout.LayoutParams(-1, -2));
                 String sub = Meters.nameOf(r);
                 String tr = Meters.tourneeOf(r);
@@ -449,20 +508,6 @@ final class QuickPanel extends LinearLayout {
         GradientDrawable cgd = shape(cCard, 12);
         cgd.setStroke(dp(1.5f), cEdge());
         card.setBackground(cgd);
-        LinearLayout l1 = new LinearLayout(getContext());
-        l1.setGravity(Gravity.CENTER_VERTICAL);
-        TextView num = tv(sel.compteur, 22, cText, true);
-        num.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        fit(num, 22, 12);
-        l1.addView(num, w(0, -2, 1f));
-        String tr = Meters.tourneeOf(sel);
-        if (tr != null && !tr.isEmpty()) {
-            TextView chip = tv(tr, 9, 0xFFFFFFFF, true);
-            chip.setPadding(dp(6), dp(2), dp(6), dp(2));
-            chip.setBackground(shape(cAccent, 6));
-            l1.addView(chip, w(-2, -2, 0f));
-        }
-        card.addView(l1, w(-1, -2, 0f));
         String nm = Meters.nameOf(sel);
         if (!nm.isEmpty()) {
             TextView t = tv(nm, 12, cText, true);
@@ -538,10 +583,9 @@ final class QuickPanel extends LinearLayout {
         GradientDrawable hg = shape(light ? 0xFFFFFFFF : 0xFF26304D, 12);
         hg.setStroke(dp(2.5f), light ? 0xFF0B1226 : 0xFF4A5A86);
         hero.setBackground(hg);
-        TextView hv = tv(nb.length() == 0 ? "NOUVEL INDEX" : nb.toString(), nb.length() == 0 ? 12 : 32,
-                nb.length() == 0 ? cDim : (light ? 0xFF0B1226 : 0xFFFFFFFF), true);
+        TextView hv = fitTv(nb.length() == 0 ? "NOUVEL INDEX" : nb.toString(), nb.length() == 0 ? 13 : 32,
+                nb.length() == 0 ? 9 : 14, nb.length() == 0 ? cDim : (light ? 0xFF0B1226 : 0xFFFFFFFF), true);
         hv.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        fit(hv, nb.length() == 0 ? 13 : 32, nb.length() == 0 ? 10 : 16);
         hv.setGravity(Gravity.CENTER);
         hero.addView(hv, new LinearLayout.LayoutParams(-1, -2));
         hero.setPadding(dp(6), 0, dp(6), 0);

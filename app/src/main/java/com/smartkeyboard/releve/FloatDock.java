@@ -60,7 +60,7 @@ final class FloatDock {
 
     /** Champs visibles de la carte Client: 1 nom, 2 adresse, 4 contrat, 8 tournee + avancement. */
     private static int fields(Context c) {
-        return ci(c, "fd_f", 15);
+        return ci(c, "fd_f2", 3);
     }
 
     private static void rebuildCard(final ScanService s) {
@@ -422,65 +422,57 @@ final class FloatDock {
 
     // ------------------------------------------------------------------ carte client
 
+    private static final int[] BLUES = {0xFF3B82F6, 0xFF2563EB, 0xFF1D4ED8, 0xFF1E3A8A, 0xFF0F1F55};
+
+    private static int cardColor(Context c) {
+        int lvl = Math.max(0, Math.min(BLUES.length - 1, ci(c, "fd_cd", 2)));
+        int a = Math.max(15, Math.min(100, ci(c, "fd_ca", 70)));
+        return (Math.round(a * 2.55f) << 24) | (BLUES[lvl] & 0xFFFFFF);
+    }
+
     private static void addCard(final ScanService s) {
         try {
             final WindowManager w = wm(s);
             DisplayMetrics dm = new DisplayMetrics();
             w.getDefaultDisplay().getRealMetrics(dm);
-            int cw = Math.max(dp(s, 150), Math.min(dp(s, ci(s, "fd_cw", 280)), (int) (dm.widthPixels * 0.96f)));
+            int cw = Math.max(dp(s, 120), Math.min(dp(s, ci(s, "fd_cw", 260)), (int) (dm.widthPixels * 0.98f)));
             final float sc = Math.max(0.6f, Math.min(1.8f, ci(s, "fd_cs", 100) / 100f));
             final boolean showSet = ci(s, "fd_cset", 0) == 1;
+            final FrameLayout root = new FrameLayout(s);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(cardColor(s));
+            g.setCornerRadius(dp(s, 14));
+            root.setBackground(g);
             LinearLayout box = new LinearLayout(s);
             box.setOrientation(LinearLayout.VERTICAL);
-            box.setPadding(dp(s, 12), dp(s, 8), dp(s, 12), dp(s, 11));
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(0xFF0B1226);
-            g.setCornerRadius(dp(s, 16));
-            g.setStroke(dp(s, 1.5f), 0xFF4A5A86);
-            box.setBackground(g);
-            LinearLayout head = new LinearLayout(s);
-            head.setGravity(Gravity.CENTER_VERTICAL);
-            TextView h = new TextView(s);
-            h.setText("CLIENT");
-            h.setTextSize(9);
-            h.setTypeface(Typeface.DEFAULT_BOLD);
-            h.setLetterSpacing(0.1f);
-            h.setTextColor(0xFF9FB4E8);
-            head.addView(h, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView min = new TextView(s);
-            min.setText("–");
-            min.setTextSize(15);
-            min.setTypeface(Typeface.DEFAULT_BOLD);
-            min.setTextColor(0xFFCFE0FF);
-            min.setGravity(Gravity.CENTER);
-            GradientDrawable mg = new GradientDrawable();
-            mg.setShape(GradientDrawable.OVAL);
-            mg.setColor(0xFF1E2C55);
-            min.setBackground(mg);
-            min.setClickable(true);
-            min.setOnClickListener(v -> {
-                setClient(s, false);
-                removeCard(s);
-            });
-            TextView gear = new TextView(s);
-            gear.setText("\u2699");
-            gear.setTextSize(14);
-            gear.setTextColor(0xFFCFE0FF);
-            gear.setGravity(Gravity.CENTER);
-            GradientDrawable gg = new GradientDrawable();
-            gg.setShape(GradientDrawable.OVAL);
-            gg.setColor(showSet ? 0xFF2F6BFF : 0xFF1E2C55);
-            gear.setBackground(gg);
-            gear.setClickable(true);
-            gear.setOnClickListener(v -> {
-                setI(s, "fd_cset", showSet ? 0 : 1);
-                rebuildCard(s);
-            });
-            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(dp(s, 26), dp(s, 26));
-            gl.rightMargin = dp(s, 6);
-            head.addView(gear, gl);
-            head.addView(min, new LinearLayout.LayoutParams(dp(s, 26), dp(s, 26)));
-            box.addView(head, new LinearLayout.LayoutParams(-1, -2));
+            box.setPadding(dp(s, 11), dp(s, 6), dp(s, 22), dp(s, 7));
+            root.addView(box, new FrameLayout.LayoutParams(-1, -2));
+            cName = new TextView(s);
+            cName.setTextSize(18 * sc);
+            cName.setMaxLines(2);
+            cName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            cName.setTypeface(Typeface.DEFAULT_BOLD);
+            cName.setTextColor(0xFFFFFFFF);
+            cName.setShadowLayer(2f, 0, 1f, 0x99000000);
+            cName.setPadding(0, 0, dp(s, 14), 0);
+            box.addView(cName, new LinearLayout.LayoutParams(-1, -2));
+            cAddr = new TextView(s);
+            cAddr.setTextSize(13 * sc);
+            cAddr.setMaxLines(3);
+            cAddr.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            cAddr.setTextColor(0xFFFFFFFF);
+            cAddr.setShadowLayer(2f, 0, 1f, 0x99000000);
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
+            al.topMargin = dp(s, 2);
+            box.addView(cAddr, al);
+            cChips = new TextView(s);
+            cChips.setTextSize(10 * sc);
+            cChips.setTypeface(Typeface.DEFAULT_BOLD);
+            cChips.setTextColor(0xFFE0ECFF);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
+            cl.topMargin = dp(s, 3);
+            box.addView(cChips, cl);
+
             if (showSet) {
                 final int f0 = fields(s);
                 LinearLayout r1 = new LinearLayout(s);
@@ -490,7 +482,7 @@ final class FloatDock {
                     TextView c1 = small(s, fl[i], (f0 & bit) != 0, () -> {
                         int nf = fields(s) ^ bit;
                         if (nf == 0) nf = bit;
-                        setI(s, "fd_f", nf);
+                        setI(s, "fd_f2", nf);
                         rebuildCard(s);
                     });
                     LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, dp(s, 24), 1f);
@@ -500,55 +492,110 @@ final class FloatDock {
                 LinearLayout.LayoutParams r1p = new LinearLayout.LayoutParams(-1, -2);
                 r1p.topMargin = dp(s, 5);
                 box.addView(r1, r1p);
+                String[] bl = {"A\u2212", "A+", "Opac\u2212", "Opac+", "Clair", "Fonc\u00E9", "Masquer"};
                 LinearLayout r2 = new LinearLayout(s);
-                String[] bl = {"A\u2212", "A+", "\u2194\u2212", "\u2194+"};
-                for (int i = 0; i < 4; i++) {
+                for (int i = 0; i < bl.length; i++) {
                     final int k = i;
+                    if (i == 4) {
+                        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                        rp.topMargin = dp(s, 4);
+                        box.addView(r2, rp);
+                        r2 = new LinearLayout(s);
+                    }
                     TextView c2 = small(s, bl[i], false, () -> {
                         if (k == 0) setI(s, "fd_cs", Math.max(60, ci(s, "fd_cs", 100) - 10));
                         else if (k == 1) setI(s, "fd_cs", Math.min(180, ci(s, "fd_cs", 100) + 10));
-                        else if (k == 2) setI(s, "fd_cw", Math.max(150, ci(s, "fd_cw", 280) - 20));
-                        else setI(s, "fd_cw", Math.min(420, ci(s, "fd_cw", 280) + 20));
+                        else if (k == 2) setI(s, "fd_ca", Math.max(15, ci(s, "fd_ca", 70) - 10));
+                        else if (k == 3) setI(s, "fd_ca", Math.min(100, ci(s, "fd_ca", 70) + 10));
+                        else if (k == 4) setI(s, "fd_cd", Math.max(0, ci(s, "fd_cd", 2) - 1));
+                        else if (k == 5) setI(s, "fd_cd", Math.min(BLUES.length - 1, ci(s, "fd_cd", 2) + 1));
+                        else {
+                            setClient(s, false);
+                            removeCard(s);
+                            return;
+                        }
                         rebuildCard(s);
                     });
                     LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, dp(s, 26), 1f);
                     l2.rightMargin = dp(s, 3);
                     r2.addView(c2, l2);
                 }
-                LinearLayout.LayoutParams r2p = new LinearLayout.LayoutParams(-1, -2);
-                r2p.topMargin = dp(s, 4);
-                box.addView(r2, r2p);
+                LinearLayout.LayoutParams rp2 = new LinearLayout.LayoutParams(-1, -2);
+                rp2.topMargin = dp(s, 4);
+                box.addView(r2, rp2);
             }
-            cName = new TextView(s);
-            cName.setTextSize(18 * sc);
-            cName.setMaxLines(2);
-            cName.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            cName.setTypeface(Typeface.DEFAULT_BOLD);
-            cName.setTextColor(0xFFFFFFFF);
-            box.addView(cName, new LinearLayout.LayoutParams(-1, -2));
-            cAddr = new TextView(s);
-            cAddr.setTextSize(13 * sc);
-            cAddr.setMaxLines(3);
-            cAddr.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            cAddr.setTextColor(0xFFDCE6FF);
-            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
-            al.topMargin = dp(s, 3);
-            box.addView(cAddr, al);
-            cChips = new TextView(s);
-            cChips.setTextSize(10 * sc);
-            cChips.setTypeface(Typeface.DEFAULT_BOLD);
-            cChips.setTextColor(0xFFCFE0FF);
-            cChips.setLetterSpacing(0.05f);
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
-            cl.topMargin = dp(s, 6);
-            box.addView(cChips, cl);
+
+            // petit engrenage discret (coin haut droit)
+            TextView gear = new TextView(s);
+            gear.setText("\u2699");
+            gear.setTextSize(13);
+            gear.setTextColor(0xCCFFFFFF);
+            gear.setGravity(Gravity.CENTER);
+            gear.setClickable(true);
+            gear.setOnClickListener(v -> {
+                setI(s, "fd_cset", showSet ? 0 : 1);
+                rebuildCard(s);
+            });
+            FrameLayout.LayoutParams gp = new FrameLayout.LayoutParams(dp(s, 24), dp(s, 24), Gravity.TOP | Gravity.END);
+            gp.topMargin = dp(s, 1);
+            gp.rightMargin = dp(s, 1);
+            root.addView(gear, gp);
+
             final WindowManager.LayoutParams lp = params(cw, WindowManager.LayoutParams.WRAP_CONTENT);
             lp.x = prefs(s).getInt("fd_cx", dp(s, 22));
             lp.y = prefs(s).getInt("fd_cy", dp(s, 140));
             lp.x = Math.max(0, Math.min(lp.x, dm.widthPixels - cw));
             lp.y = Math.max(0, Math.min(lp.y, dm.heightPixels - dp(s, 80)));
             clp = lp;
-            box.setOnTouchListener(new View.OnTouchListener() {
+
+            // poignee de largeur (bord droit): glisser pour etirer la carte
+            View grip = new View(s) {
+                final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                @Override
+                protected void onDraw(Canvas c) {
+                    float d = getResources().getDisplayMetrics().density;
+                    p.setColor(0xCCFFFFFF);
+                    float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                    for (int i = -1; i <= 1; i++) c.drawCircle(cx, cy + i * 6 * d, 1.5f * d, p);
+                }
+            };
+            grip.setOnTouchListener(new View.OnTouchListener() {
+                float rx;
+                int sw;
+
+                @Override
+                public boolean onTouch(View v, MotionEvent e) {
+                    try {
+                        switch (e.getActionMasked()) {
+                            case MotionEvent.ACTION_DOWN:
+                                rx = e.getRawX();
+                                sw = root.getWidth();
+                                return true;
+                            case MotionEvent.ACTION_MOVE: {
+                                DisplayMetrics m2 = new DisplayMetrics();
+                                w.getDefaultDisplay().getRealMetrics(m2);
+                                int nw = sw + (int) (e.getRawX() - rx);
+                                nw = Math.max(dp(s, 120), Math.min(nw, m2.widthPixels - lp.x));
+                                lp.width = nw;
+                                w.updateViewLayout(root, lp);
+                                return true;
+                            }
+                            case MotionEvent.ACTION_UP:
+                            case MotionEvent.ACTION_CANCEL:
+                                setI(s, "fd_cw", Math.round(lp.width / s.getResources().getDisplayMetrics().density));
+                                return true;
+                            default:
+                                return true;
+                        }
+                    } catch (Throwable t) {
+                        return true;
+                    }
+                }
+            });
+            root.addView(grip, new FrameLayout.LayoutParams(dp(s, 20), -1, Gravity.END));
+
+            root.setOnTouchListener(new View.OnTouchListener() {
                 float rx, ry;
                 int sx, sy;
 
@@ -582,8 +629,8 @@ final class FloatDock {
                     }
                 }
             });
-            w.addView(box, lp);
-            card = box;
+            w.addView(root, lp);
+            card = root;
             shownKey = null;
             paintCard();
         } catch (Throwable t) {
@@ -619,7 +666,7 @@ final class FloatDock {
                 cChips.setText("");
                 return;
             }
-            int f = ci(card.getContext(), "fd_f", 15);
+            int f = ci(card.getContext(), "fd_f2", 3);
             String nm = nz(Meters.nameOf(r)), ad = nz(Meters.addressOf(r));
             cName.setVisibility((f & 1) != 0 ? View.VISIBLE : View.GONE);
             cAddr.setVisibility((f & 2) != 0 ? View.VISIBLE : View.GONE);
