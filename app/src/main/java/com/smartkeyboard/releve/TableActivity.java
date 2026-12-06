@@ -70,6 +70,7 @@ public class TableActivity extends Activity {
     }
 
     private boolean pass(Meters.Row r) {
+        if (!Meters.isActive(r)) return false;
         if (!query.isEmpty()) {
             if (!Meters.smartMatch(r, sq)) return false;
         }
@@ -130,7 +131,10 @@ public class TableActivity extends Activity {
         }
         sq = new Meters.SQ(query);
         for (Meters.Row r : Meters.ROWS) if (pass(r)) shown.add(r);
-        head.setText(shown.size() + " / " + Meters.ROWS.size() + " lignes");
+        int totalActive = 0;
+        for (Meters.Row r : Meters.ROWS) if (Meters.isActive(r)) totalActive++;
+        head.setText(shown.size() + " / " + totalActive + " lignes"
+                + (Meters.ACTIVE_T.isEmpty() ? "" : "  \u2022  tourn\u00E9e " + android.text.TextUtils.join(", ", new java.util.TreeSet<>(Meters.ACTIVE_T))));
         adapter.notifyDataSetChanged();
         updateChips();
     }
@@ -165,10 +169,12 @@ public class TableActivity extends Activity {
                     ScanService.saveTournees(this);
                     Toast.makeText(this, Meters.ACTIVE_T.isEmpty() ? "Toutes les tournees"
                             : Meters.ACTIVE_T.size() + " tournee(s) choisie(s)", Toast.LENGTH_SHORT).show();
+                    reload();
                 })
                 .setNeutralButton("TOUTES", (d, w) -> {
                     Meters.ACTIVE_T.clear();
                     ScanService.saveTournees(this);
+                    reload();
                 })
                 .setNegativeButton("Annuler", null)
                 .show();
@@ -222,7 +228,7 @@ public class TableActivity extends Activity {
 
     private int countFor(int f) {
         int n = 0;
-        for (Meters.Row r : Meters.ROWS) if (passFilter(r, f)) n++;
+        for (Meters.Row r : Meters.ROWS) if (Meters.isActive(r) && passFilter(r, f)) n++;
         return n;
     }
 
@@ -625,7 +631,7 @@ public class TableActivity extends Activity {
             LinearLayout acts = new LinearLayout(this);
             acts.setOrientation(LinearLayout.HORIZONTAL);
             {
-                if (r.status == Meters.SENT || Meters.CLOSED.containsKey(r.key)) {
+                if ((r.status == Meters.SENT || Meters.CLOSED.containsKey(r.key)) && !r.photos.trim().isEmpty()) {
                     TextView pb = label("\uD83D\uDCF7  Voir dans Cl\u00F4tur\u00E9es", 13, 0xFF0F4D2E, true);
                     pb.setGravity(android.view.Gravity.CENTER);
                     pb.setPadding(dp(12), dp(7), dp(12), dp(7));
