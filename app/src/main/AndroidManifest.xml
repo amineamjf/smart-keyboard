@@ -45,6 +45,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Reception automatique des photos de Smart RV2 (appelant verifie dans le code) -->
+        <activity
+            android:name=".PhotoReceiveActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name=".PhotoImportActivity"
             android:exported="false"
