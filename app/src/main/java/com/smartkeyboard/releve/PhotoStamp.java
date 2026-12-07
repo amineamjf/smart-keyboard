@@ -56,6 +56,15 @@ final class PhotoStamp {
 
     /** Dessine un nouveau bandeau opaque par-dessus l'ancien (assez haut pour le recouvrir entierement). */
     static boolean restamp(Context ctx, Uri uri, Meters.Row r, String when, String anomaly) {
+        return stamp(ctx, uri, r, when, anomaly, false);
+    }
+
+    /** Premier bandeau sur une photo propre (sans recouvrir d'ancien bandeau). */
+    static boolean stampFresh(Context ctx, Uri uri, Meters.Row r, String when, String anomaly) {
+        return stamp(ctx, uri, r, when, anomaly, true);
+    }
+
+    private static boolean stamp(Context ctx, Uri uri, Meters.Row r, String when, String anomaly, boolean fresh) {
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
@@ -89,8 +98,11 @@ final class PhotoStamp {
             if (!ad.isEmpty()) lines.add(ad);
             String tour = nz(Meters.tourneeOf(r));
             String an = Meters.noAnomaly(anomaly) ? "" : nz(anomaly);
-            lines.add((tour.isEmpty() ? "" : "Tournée " + tour + "   |   ") + when
-                    + (an.isEmpty() ? "" : "   |   Anomalie : " + an));
+            StringBuilder last = new StringBuilder();
+            if (!tour.isEmpty()) last.append("Tournée ").append(tour);
+            if (!nz(when).isEmpty()) last.append(last.length() > 0 ? "   |   " : "").append(when);
+            if (!an.isEmpty()) last.append(last.length() > 0 ? "   |   " : "").append("Anomalie : ").append(an);
+            if (last.length() > 0) lines.add(last.toString());
 
             Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
             pt.setTypeface(Typeface.DEFAULT_BOLD);
@@ -100,8 +112,8 @@ final class PhotoStamp {
             float total = pad * 1.6f;
             float maxTotal = pad * 1.6f + (w / 11f) * 1.28f + 5 * (w / 24f) * 1.28f;
             for (int i = 0; i < lines.size(); i++) {
-                float max = i == 0 ? w / 11f : w / 24f;
-                float min = i == 0 ? w / 22f : w / 44f;
+                float max = i == 0 ? w / 18f : w / 36f;
+                float min = i == 0 ? w / 30f : w / 56f;
                 float x = max;
                 while (x > min) {
                     pt.setTextSize(x);
@@ -111,13 +123,14 @@ final class PhotoStamp {
                 sz[i] = x;
                 total += x * 1.28f;
             }
-            float coverTop = Math.max(0, h - maxTotal - pad * 1.2f);
+            float coverTop = fresh ? Math.max(0, h - total - pad * 1.2f) : Math.max(0, h - maxTotal - pad * 1.2f);
+            int bandCol = fresh ? 0x6610141C : 0xB010141C;
             Canvas c = new Canvas(out);
             Paint solid = new Paint();
-            solid.setColor(0xFF10141C);
+            solid.setColor(bandCol);
             c.drawRect(0, coverTop + pad, w, h, solid);
             Paint sh = new Paint();
-            sh.setShader(new LinearGradient(0, coverTop, 0, coverTop + pad, 0x0010141C, 0xFF10141C, Shader.TileMode.CLAMP));
+            sh.setShader(new LinearGradient(0, coverTop, 0, coverTop + pad, 0x0010141C, bandCol, Shader.TileMode.CLAMP));
             c.drawRect(0, coverTop, w, coverTop + pad, sh);
             float y = Math.max(coverTop + pad, h - total) + pad * 0.8f;
             pt.setShadowLayer(Math.max(2f, w / 400f), 0, 0, 0xFF000000);

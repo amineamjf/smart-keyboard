@@ -77,6 +77,7 @@ public class CaptureActivity extends Activity {
                 drop();
             } else {
                 Meters.Row r = key.isEmpty() ? null : Meters.find(key);
+                CleanPhotos.keep(this, uri, photoName);   // copie sans bandeau pour Smart Photo Bridge
                 try {
                     stamp(r);
                 } catch (Throwable t) {
@@ -162,8 +163,8 @@ public class CaptureActivity extends Activity {
         float[] sz = new float[lines.size()];
         float total = pad * 1.6f;
         for (int i = 0; i < lines.size(); i++) {
-            float max = i == 0 ? w / 11f : w / 24f;
-            float min = i == 0 ? w / 22f : w / 44f;
+            float max = i == 0 ? w / 18f : w / 36f;
+            float min = i == 0 ? w / 30f : w / 56f;
             float x = max;
             while (x > min) {
                 pt.setTextSize(x);
@@ -177,10 +178,10 @@ public class CaptureActivity extends Activity {
         android.graphics.Canvas c = new android.graphics.Canvas(out);
         android.graphics.Paint sh = new android.graphics.Paint();
         sh.setShader(new android.graphics.LinearGradient(0, top - pad * 1.2f, 0, top + pad,
-                0x00000000, 0xB8000000, android.graphics.Shader.TileMode.CLAMP));
+                0x00000000, 0x66000000, android.graphics.Shader.TileMode.CLAMP));
         c.drawRect(0, top - pad * 1.2f, w, top + pad, sh);
         android.graphics.Paint solid = new android.graphics.Paint();
-        solid.setColor(0xB8000000);
+        solid.setColor(0x66000000);
         c.drawRect(0, top + pad, w, h, solid);
         float y = top + pad * 0.8f;
         pt.setShadowLayer(Math.max(2f, w / 400f), 0, 0, 0xFF000000);

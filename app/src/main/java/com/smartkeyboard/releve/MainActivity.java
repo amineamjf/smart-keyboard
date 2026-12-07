@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 136 (Base stable, sans pont photo)";
+    private static final String VERSION = "Version 137 (Pont RV2)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
@@ -341,6 +341,18 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
         c1.addView(row("\u2328", "Clavier", subText("Choisir \u00AB Relev\u00E9 Clavier \u00BB"), kbVal,
                 () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));
+        final TextView sqVal = tv(PhotoIngest.squareOn(this) ? "Oui" : "Non", 13,
+                PhotoIngest.squareOn(this) ? GREEN : GRAY, true);
+        c1.addView(row("\u25A3", "Photos en carr\u00E9 (1:1)",
+                subText("Recadre au centre les photos venues de Smart RV2"), sqVal, () -> {
+                    boolean on = !PhotoIngest.squareOn(this);
+                    PhotoIngest.setSquare(this, on);
+                    sqVal.setText(on ? "Oui" : "Non");
+                    sqVal.setTextColor(on ? GREEN : GRAY);
+                }));
+        c1.addView(row("\uD83D\uDCE5", "Photos de Smart RV2",
+                subText("Importer le ZIP export\u00E9 par Smart RV2 (dossier Photos)"), null, () ->
+                        startActivity(new Intent(this, PhotoImportActivity.class))));
         c1.addView(row("\uD83D\uDCCB", "Tableau", subText("Excel / CSV de la tourn\u00E9e"), tabVal, this::pickFile));
         c1.addView(pill("Importer un nouveau tableau", PALE, BLUE, this::pickFile));
         c1.addView(pill("Voir le tableau", PALE, BLUE, () ->
