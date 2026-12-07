@@ -73,6 +73,7 @@ final class PhotoIngest {
                 bytes = jo.toByteArray();
             }
             boolean banded = looksBanded(bytes);
+            if (!banded && squareOn(c)) bytes = square(bytes);
             forget(c, r);
             String name = banded ? bandName(r) : cleanName(r);
             ContentValues cv = new ContentValues();
@@ -96,6 +97,40 @@ final class PhotoIngest {
             return banded ? BANDED : CLEAN;
         } catch (Throwable t) {
             return FAIL;
+        }
+    }
+
+    static boolean squareOn(Context c) {
+        try {
+            return c.getSharedPreferences("pb", Context.MODE_PRIVATE).getBoolean("square", true);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    static void setSquare(Context c, boolean on) {
+        c.getSharedPreferences("pb", Context.MODE_PRIVATE).edit().putBoolean("square", on).apply();
+    }
+
+    /** Recadre au centre en carre (1:1), comme les photos de l'application d'origine. Photo deja carree: inchangee. */
+    static byte[] square(byte[] b) {
+        try {
+            Bitmap bm = BitmapFactory.decodeByteArray(b, 0, b.length);
+            if (bm == null) return b;
+            int w = bm.getWidth(), h = bm.getHeight();
+            if (Math.abs(w - h) * 50 <= Math.max(w, h)) {
+                bm.recycle();
+                return b;
+            }
+            int side = Math.min(w, h);
+            Bitmap sq = Bitmap.createBitmap(bm, (w - side) / 2, (h - side) / 2, side, side);
+            ByteArrayOutputStream jo = new ByteArrayOutputStream();
+            sq.compress(Bitmap.CompressFormat.JPEG, 95, jo);
+            if (sq != bm) sq.recycle();
+            bm.recycle();
+            return jo.toByteArray();
+        } catch (Throwable t) {
+            return b;
         }
     }
 

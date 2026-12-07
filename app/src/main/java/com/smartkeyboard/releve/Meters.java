@@ -578,6 +578,114 @@ public final class Meters {
         if (MAP.get(r.key) == r) MAP.remove(r.key);
     }
 
+    private static String isoToLocal(String iso) {
+        try {
+            if (iso == null || iso.trim().isEmpty()) return "";
+            java.text.SimpleDateFormat in = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+            in.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            java.util.Date d = in.parse(iso.length() >= 19 ? iso.substring(0, 19) : iso);
+            return new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(d);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String num(Object o) {
+        if (o == null || org.json.JSONObject.NULL.equals(o)) return "";
+        String v = String.valueOf(o).trim();
+        if (v.endsWith(".0")) v = v.substring(0, v.length() - 2);
+        return v;
+    }
+
+    /**
+     * Miroir de Smart RV2: ajoute les compteurs absents (meme ordre que RV2) et complete les lignes existantes.
+     * Jamais ecrase: une ligne deja envoyee a l'application d'origine, ni un index saisi differemment ici
+     * (signale comme conflit dans la note du compteur).
+     * @return {ajoutes, mis a jour, conflits}
+     */
+    public static int[] mergeRv2(org.json.JSONArray items) {
+        int added = 0, updated = 0, conflicts = 0;
+        for (int i = 0; i < items.length(); i++) {
+            try {
+                org.json.JSONObject o = items.getJSONObject(i);
+                String meter = o.optString("meter", "").trim();
+                if (meter.isEmpty()) continue;
+                String contract = o.optString("contract", "");
+                String name = o.optString("name", "").trim(), addr = o.optString("address", "").trim();
+                String tour = o.optString("tour", "").trim();
+                String prev = num(o.opt("prev")), cur = num(o.opt("current"));
+                String an = o.optString("anomaly", "").trim(), ann = o.optString("annotation", "").trim();
+                String at = isoToLocal(o.optString("readAt", ""));
+                Row r = MAP.get(key(meter));
+                if (r == null && !contract.trim().isEmpty()) {
+                    String ck = key(contract);
+                    for (Row x : ROWS) {
+                        String ct = !x.contrat.isEmpty() ? x.contrat : colValue(x, "CONTRAT*", "N CONTRAT*", "REF*");
+                        if (ct != null && !ct.isEmpty() && key(ct).equals(ck)) {
+                            r = x;
+                            break;
+                        }
+                    }
+                }
+                if (r == null) {
+                    r = new Row();
+                    r.compteur = meter;
+                    r.key = key(meter);
+                    r.client = name;
+                    r.contrat = contract.trim();
+                    r.address = addr;
+                    r.tournee = tour;
+                    r.oldIdx = prev;
+                    if (!cur.isEmpty()) {
+                        r.newIdx = cur;
+                        r.readAt = at.isEmpty() ? "?" : at;
+                    }
+                    if (!noAnomaly(an)) r.anomaly = an;
+                    if (!noAnnotation(ann)) r.annotation = ann;
+                    r.added = "RV2 " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(new java.util.Date());
+                    r.note = "ajoute depuis Smart RV2";
+                    int pos = -1;
+                    String pm = o.optString("prevMeter", "").trim();
+                    if (!pm.isEmpty()) {
+                        Row pr = MAP.get(key(pm));
+                        if (pr != null) pos = ROWS.indexOf(pr);
+                    }
+                    if (pos >= 0) ROWS.add(pos + 1, r);
+                    else ROWS.add(r);
+                    MAP.put(r.key, r);
+                    added++;
+                    continue;
+                }
+                boolean ch = false;
+                if (r.client.isEmpty() && !name.isEmpty() && nameOf(r).isEmpty()) { r.client = name; ch = true; }
+                if (r.address.isEmpty() && !addr.isEmpty() && addressOf(r).isEmpty()) { r.address = addr; ch = true; }
+                if (r.tournee.isEmpty() && !tour.isEmpty() && tourneeOf(r).isEmpty()) { r.tournee = tour; ch = true; }
+                if (r.oldIdx.isEmpty() && !prev.isEmpty()) { r.oldIdx = prev; ch = true; }
+                if (r.status != SENT) {
+                    if (!cur.isEmpty()) {
+                        if (r.newIdx.isEmpty()) {
+                            r.newIdx = cur;
+                            r.readAt = at.isEmpty() ? "?" : at;
+                            if (!noAnomaly(an) && noAnomaly(r.anomaly)) r.anomaly = an;
+                            if (!noAnnotation(ann) && noAnnotation(r.annotation)) r.annotation = ann;
+                            ch = true;
+                        } else if (!r.newIdx.trim().equals(cur)) {
+                            String tag = "conflit RV2: " + cur;
+                            if (!r.note.contains(tag)) {
+                                r.note = (r.note.isEmpty() ? "" : r.note + " | ") + tag;
+                                ch = true;
+                            }
+                            conflicts++;
+                        }
+                    }
+                }
+                if (ch) updated++;
+            } catch (Throwable ignored) {
+            }
+        }
+        return new int[]{added, updated, conflicts};
+    }
+
     /** Noms des vraies photos (.jpg) du compteur; "PHOTO PRISE" et autres marques ne comptent pas. */
     public static java.util.ArrayList<String> photoNames(Row r) {
         java.util.ArrayList<String> out = new java.util.ArrayList<>();

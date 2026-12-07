@@ -28,6 +28,10 @@ public class PhotoReceiveActivity extends Activity {
             return;
         }
         Intent in = getIntent();
+        if ("table".equals(in.getStringExtra("kind"))) {
+            receiveTable(in);
+            return;
+        }
         ArrayList<String> ok = new ArrayList<>();
         boolean saved = false;
         try {
@@ -57,6 +61,31 @@ public class PhotoReceiveActivity extends Activity {
             }
         }
         setResult(RESULT_OK, new Intent().putExtra("ok", ok.toArray(new String[0])));
+        finish();
+        overridePendingTransition(0, 0);
+    }
+
+    /** Miroir du tableau de Smart RV2 (JSON partage en lecture seule). Refuse pendant l'automatisation. */
+    private void receiveTable(Intent in) {
+        try {
+            if (ScanService.autoRunning) {
+                finish();
+                overridePendingTransition(0, 0);
+                return;
+            }
+            ClipData cd = in.getClipData();
+            if (cd == null || cd.getItemCount() == 0) {
+                finish();
+                return;
+            }
+            byte[] raw = read(cd.getItemAt(0).getUri());
+            org.json.JSONArray arr = new org.json.JSONArray(new String(raw, "UTF-8"));
+            int[] c = Meters.mergeRv2(arr);
+            if (c[0] + c[1] > 0) ScanService.saveTable(this);
+            setResult(RESULT_OK, new Intent().putExtra("added", c[0]).putExtra("updated", c[1])
+                    .putExtra("conflicts", c[2]).putExtra("count", arr.length()));
+        } catch (Throwable ignored) {
+        }
         finish();
         overridePendingTransition(0, 0);
     }

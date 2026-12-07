@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 129 (PhotoBridge4)";
+    private static final String VERSION = "Version 130 (Miroir)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
@@ -366,6 +366,15 @@ public class MainActivity extends Activity {
                     PhotoBridgeActivity.setAuto(this, on);
                     autoVal.setText(on ? "Oui" : "Non");
                     autoVal.setTextColor(on ? GREEN : GRAY);
+                }));
+        final TextView sqVal = tv(PhotoIngest.squareOn(this) ? "Oui" : "Non", 13,
+                PhotoIngest.squareOn(this) ? GREEN : GRAY, true);
+        c1.addView(row("\u25A3", "Photos RV2 en carr\u00E9 (1:1)",
+                subText("Recadre au centre les photos venues de Smart RV2"), sqVal, () -> {
+                    boolean on = !PhotoIngest.squareOn(this);
+                    PhotoIngest.setSquare(this, on);
+                    sqVal.setText(on ? "Oui" : "Non");
+                    sqVal.setTextColor(on ? GREEN : GRAY);
                 }));
         c1.addView(row("\uD83D\uDCE5", "Photos de Smart RV2",
                 subText("Importer le ZIP export\u00E9 par Smart RV2 (dossier Photos)"), null, () ->
