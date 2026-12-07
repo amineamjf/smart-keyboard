@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 132 (Diag2)";
+    private static final String VERSION = "Version 133 (Diag3)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
@@ -375,6 +375,37 @@ public class MainActivity extends Activity {
                     PhotoIngest.setSquare(this, on);
                     sqVal.setText(on ? "Oui" : "Non");
                     sqVal.setTextColor(on ? GREEN : GRAY);
+                }));
+        c1.addView(row("\u2699", "Appareil photo par d\u00E9faut",
+                subText("Ouvre directement les r\u00E9glages de l'appareil photo (effacer les valeurs par d\u00E9faut)"), null, () -> {
+                    String pkg = "com.sec.android.app.camera";
+                    String found = "";
+                    try {
+                        android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(
+                                new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),
+                                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+                        if (ri != null && ri.activityInfo != null) found = ri.activityInfo.packageName;
+                    } catch (Throwable ignored) {
+                    }
+                    if (found.equals("android") || found.contains("resolver")) {
+                        android.widget.Toast.makeText(this, "Aucun appareil photo par d\u00E9faut: la liste de choix s'affiche d\u00E9j\u00E0",
+                                android.widget.Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (!found.isEmpty() && !found.equals(getPackageName())) pkg = found;
+                    PhotoLog.add(this, "Appareil photo par defaut detecte: " + (found.isEmpty() ? "(inconnu)" : found));
+                    try {
+                        Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + pkg));
+                        startActivity(i);
+                        android.widget.Toast.makeText(this, "Ouvrir par d\u00E9faut \u203A Effacer les valeurs par d\u00E9faut", android.widget.Toast.LENGTH_LONG).show();
+                    } catch (Throwable t) {
+                        try {
+                            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
+                        } catch (Throwable t2) {
+                            android.widget.Toast.makeText(this, "Impossible d'ouvrir les r\u00E9glages", android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    }
                 }));
         c1.addView(row("\uD83D\uDD0D", "Diagnostic photo",
                 subText("Voir ce qui se passe quand l'application demande une photo"), null, () ->
