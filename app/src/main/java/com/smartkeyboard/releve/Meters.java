@@ -600,6 +600,7 @@ public final class Meters {
     }
 
     public static void deletePhotoFile(android.content.Context c, String name) {
+        CleanPhotos.delete(c, name);
         try {
             c.getContentResolver().delete(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                     android.provider.MediaStore.Images.Media.DISPLAY_NAME + "=?", new String[]{name});

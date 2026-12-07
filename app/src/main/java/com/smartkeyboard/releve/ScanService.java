@@ -5456,6 +5456,12 @@ public class ScanService extends AccessibilityService {
 
     private String lastMeterId = "";
 
+    /** Compteur a qui appartient la photo demandee par l'application d'origine (en cours de traitement, sinon dernier lu). */
+    public String photoMeterId() {
+        if (curKey != null && !curKey.isEmpty()) return curKey;
+        return currentMeterId();
+    }
+
     /** Numero du compteur affiche dans l'application d'origine (dernier lu). */
     public String currentMeterId() {
         try {

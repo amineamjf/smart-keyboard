@@ -77,6 +77,7 @@ public class CaptureActivity extends Activity {
                 drop();
             } else {
                 Meters.Row r = key.isEmpty() ? null : Meters.find(key);
+                CleanPhotos.keep(this, uri, photoName);   // copie sans bandeau pour Smart Photo Bridge
                 try {
                     stamp(r);
                 } catch (Throwable t) {

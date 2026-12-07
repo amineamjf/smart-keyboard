@@ -49,6 +49,8 @@ public class PhotoBridgeActivity extends Activity {
         long date;
         String label = "";
         boolean current;
+        boolean clean;
+        Meters.Row row;
     }
 
     private final ArrayList<Item> items = new ArrayList<>();
@@ -70,6 +72,26 @@ public class PhotoBridgeActivity extends Activity {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    static boolean autoOn(Context c) {
+        try {
+            return c.getSharedPreferences("pb", Context.MODE_PRIVATE).getBoolean("auto", true);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    static void setAuto(Context c, boolean on) {
+        c.getSharedPreferences("pb", Context.MODE_PRIVATE).edit().putBoolean("auto", on).apply();
+    }
+
+    private InputStream open(Item it) throws java.io.IOException {
+        java.io.File f = CleanPhotos.file(this, it.name);
+        if (f.isFile()) return new java.io.FileInputStream(f);
+        InputStream in = getContentResolver().openInputStream(it.uri);
+        if (in == null) throw new java.io.IOException("flux indisponible");
+        return in;
     }
 
     static void setEnabled(Context c, boolean on) {
@@ -94,6 +116,19 @@ public class PhotoBridgeActivity extends Activity {
             outUri = null;
         }
         loadItems();
+        if (autoOn(this)) {
+            // mode automatique: la photo propre du compteur demande est renvoyee sans rien afficher
+            Item best = null;
+            for (Item it : items) if (it.current && it.clean) {
+                best = it;
+                break;
+            }
+            if (best != null) {
+                setContentView(new View(this));
+                deliver(best);
+                return;
+            }
+        }
         build();
     }
 
@@ -101,7 +136,7 @@ public class PhotoBridgeActivity extends Activity {
         String cur = "";
         try {
             ScanService s = ScanService.instance;
-            if (s != null) cur = s.currentMeterId();
+            if (s != null) cur = s.photoMeterId();
         } catch (Throwable ignored) {
         }
         Meters.Row curRow = cur == null || cur.isEmpty() ? null : Meters.find(Meters.key(cur));
@@ -121,6 +156,8 @@ public class PhotoBridgeActivity extends Activity {
                 it.date = c.getLong(2);
                 it.uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0));
                 Meters.Row r = owner.get(it.name);
+                it.clean = CleanPhotos.isClean(this, it.name);
+                it.row = r;
                 if (r != null) {
                     it.label = r.compteur;
                     it.current = r == curRow;
@@ -199,12 +236,12 @@ public class PhotoBridgeActivity extends Activity {
                     im.setImageBitmap(bm);
                 } else {
                     pool.execute(() -> {
-                        final Bitmap bb = decode(it.uri, 320);
+                        final Bitmap bb = decodeItem(it, 320);
                         if (bb != null) cache.put(key, bb);
                         ui.post(() -> im.setImageBitmap(bb));
                     });
                 }
-                String lab = it.label.isEmpty() ? "" : it.label;
+                String lab = (it.label.isEmpty() ? "" : it.label) + (it.clean ? "" : (it.label.isEmpty() ? "bandeau" : "  \u2022 bandeau"));
                 if (!lab.isEmpty()) {
                     TextView tg = tv(lab, 10, it.current ? 0xFF111111 : 0xFFFFFFFF, true);
                     tg.setPadding(dp(6), dp(2), dp(6), dp(2));
@@ -239,7 +276,7 @@ public class PhotoBridgeActivity extends Activity {
 
     private void refreshBar() {
         if (items.isEmpty()) {
-            hint.setText("Aucune photo Releve Clavier trouvee.");
+            hint.setText("Aucune photo trouvee (prises avec Releve Clavier ou importees de Smart RV2).");
             confirm.setText("Fermer");
             confirm.setOnClickListener(v -> cancel());
             return;
@@ -258,15 +295,29 @@ public class PhotoBridgeActivity extends Activity {
     private void confirmPick() {
         if (sel < 0 || sel >= items.size()) return;
         final Item it = items.get(sel);
-        confirm.setEnabled(false);
+        if (it.clean) {
+            deliver(it);
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Photo avec bandeau")
+                .setMessage("Cette photo porte un bandeau de texte (prise avant cette version). Elle sera envoy\u00E9e telle quelle. Continuer ?")
+                .setPositiveButton("Envoyer", (d2, w2) -> deliver(it))
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    /** Renvoie la photo a l'application appelante (octets d'origine copies vers EXTRA_OUTPUT). */
+    private void deliver(final Item it) {
+        if (confirm != null) confirm.setEnabled(false);
         pool.execute(() -> {
             String err = null;
             Intent res = new Intent();
             try {
                 if (outUri != null) {
-                    try (InputStream in = getContentResolver().openInputStream(it.uri);
+                    try (InputStream in = open(it);
                          OutputStream os = getContentResolver().openOutputStream(outUri, "wt")) {
-                        if (in == null || os == null) throw new java.io.IOException("flux indisponible");
+                        if (os == null) throw new java.io.IOException("destination indisponible");
                         byte[] buf = new byte[64 * 1024];
                         int n;
                         while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
@@ -274,7 +325,7 @@ public class PhotoBridgeActivity extends Activity {
                     }
                     res.setData(outUri);
                 } else {
-                    Bitmap bm = decode(it.uri, 480);
+                    Bitmap bm = decodeItem(it, 480);
                     if (bm == null) throw new java.io.IOException("image illisible");
                     res.putExtra("data", bm);
                 }
@@ -285,13 +336,34 @@ public class PhotoBridgeActivity extends Activity {
             ui.post(() -> {
                 if (e != null) {
                     Toast.makeText(this, "Impossible d'envoyer la photo: " + e, Toast.LENGTH_LONG).show();
-                    confirm.setEnabled(true);
+                    if (confirm != null) confirm.setEnabled(true);
                 } else {
+                    if (autoOn(this) && it.row != null)
+                        Toast.makeText(this, "\uD83D\uDCF7 Photo du compteur " + it.row.compteur + " envoy\u00E9e", Toast.LENGTH_SHORT).show();
                     setResult(RESULT_OK, res);
                     finish();
                 }
             });
         });
+    }
+
+    private Bitmap decodeItem(Item it, int maxSide) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (InputStream in = open(it)) {
+                BitmapFactory.decodeStream(in, null, o);
+            }
+            int s = 1;
+            while (Math.max(o.outWidth, o.outHeight) / s > maxSide * 1.5f) s *= 2;
+            o = new BitmapFactory.Options();
+            o.inSampleSize = s;
+            try (InputStream in = open(it)) {
+                return BitmapFactory.decodeStream(in, null, o);
+            }
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private Bitmap decode(Uri u, int maxSide) {

@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 126 (PhotoBridge)";
+    private static final String VERSION = "Version 127 (PhotoBridge2)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
@@ -358,6 +358,18 @@ public class MainActivity extends Activity {
                             ? "Activ\u00E9: l'appareil photo proposera aussi Smart Photo Bridge"
                             : "D\u00E9sactiv\u00E9: appareil photo habituel", android.widget.Toast.LENGTH_LONG).show();
                 }));
+        final TextView autoVal = tv(PhotoBridgeActivity.autoOn(this) ? "Oui" : "Non", 13,
+                PhotoBridgeActivity.autoOn(this) ? GREEN : GRAY, true);
+        c1.addView(row("\u26A1", "Photo automatique",
+                subText("Renvoie sans rien afficher la photo du compteur demand\u00E9 (sans texte)"), autoVal, () -> {
+                    boolean on = !PhotoBridgeActivity.autoOn(this);
+                    PhotoBridgeActivity.setAuto(this, on);
+                    autoVal.setText(on ? "Oui" : "Non");
+                    autoVal.setTextColor(on ? GREEN : GRAY);
+                }));
+        c1.addView(row("\uD83D\uDCE5", "Photos de Smart RV2",
+                subText("Importer le ZIP export\u00E9 par Smart RV2 (dossier Photos)"), null, () ->
+                        startActivity(new Intent(this, PhotoImportActivity.class))));
         c1.addView(row("\uD83D\uDCCB", "Tableau", subText("Excel / CSV de la tourn\u00E9e"), tabVal, this::pickFile));
         c1.addView(pill("Importer un nouveau tableau", PALE, BLUE, this::pickFile));
         c1.addView(pill("Voir le tableau", PALE, BLUE, () ->
