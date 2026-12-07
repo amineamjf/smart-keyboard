@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 125 (Flottants)";
+    private static final String VERSION = "Version 126 (PhotoBridge)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
@@ -341,6 +341,23 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
         c1.addView(row("\u2328", "Clavier", subText("Choisir \u00AB Relev\u00E9 Clavier \u00BB"), kbVal,
                 () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));
+        final TextView bridgeVal = tv(PhotoBridgeActivity.isEnabled(this) ? "Activ\u00E9" : "D\u00E9sactiv\u00E9", 13,
+                PhotoBridgeActivity.isEnabled(this) ? GREEN : GRAY, true);
+        c1.addView(row("\uD83D\uDCF7", "Smart Photo Bridge",
+                subText("Choisir une photo Relev\u00E9 quand l'appli demande l'appareil photo"), bridgeVal, () -> {
+                    boolean on = !PhotoBridgeActivity.isEnabled(this);
+                    try {
+                        PhotoBridgeActivity.setEnabled(this, on);
+                    } catch (Throwable t) {
+                        android.widget.Toast.makeText(this, "Impossible de changer l'\u00E9tat", android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    bridgeVal.setText(on ? "Activ\u00E9" : "D\u00E9sactiv\u00E9");
+                    bridgeVal.setTextColor(on ? GREEN : GRAY);
+                    android.widget.Toast.makeText(this, on
+                            ? "Activ\u00E9: l'appareil photo proposera aussi Smart Photo Bridge"
+                            : "D\u00E9sactiv\u00E9: appareil photo habituel", android.widget.Toast.LENGTH_LONG).show();
+                }));
         c1.addView(row("\uD83D\uDCCB", "Tableau", subText("Excel / CSV de la tourn\u00E9e"), tabVal, this::pickFile));
         c1.addView(pill("Importer un nouveau tableau", PALE, BLUE, this::pickFile));
         c1.addView(pill("Voir le tableau", PALE, BLUE, () ->

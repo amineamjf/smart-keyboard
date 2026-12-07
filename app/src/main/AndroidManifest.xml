@@ -31,6 +31,20 @@
             </intent-filter>
         </activity>
 
+        <!-- Smart Photo Bridge: desactive par defaut, active depuis l'ecran d'accueil -->
+        <activity
+            android:name=".PhotoBridgeActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="Smart Photo Bridge (photos Releve)"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.media.action.IMAGE_CAPTURE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".TableActivity"
             android:exported="false" />
