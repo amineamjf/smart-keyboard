@@ -5335,6 +5335,29 @@ public class ScanService extends AccessibilityService {
         }
     };
 
+    /** Quand la liste "Ouvrir avec" apparait, choisit Smart Photo Bridge (le pont doit etre active). */
+    private final Runnable pickBridge = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                if (root == null) return;
+                AccessibilityNodeInfo it = findText(root, "Smart Photo Bridge", 0);
+                if (it == null) return;
+                boolean ok = clickUp(it) || tapNode(it);
+                PhotoLog.add(ScanService.this, "Pont choisi automatiquement: " + ok);
+                AccessibilityNodeInfo once = findExact(root, "Une seule fois", 0);
+                if (once == null) once = findExact(root, "Just once", 0);
+                if (once == null) once = findExact(root, "Seulement cette fois", 0);
+                if (once != null) {
+                    boolean o2 = clickUp(once) || tapNode(once);
+                    PhotoLog.add(ScanService.this, "\"Une seule fois\" touche: " + o2);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    };
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         CharSequence p = event.getPackageName();
@@ -5347,6 +5370,15 @@ public class ScanService extends AccessibilityService {
             try {
                 CharSequence cn = event.getClassName();
                 String cls = cn == null ? "" : cn.toString();
+                String lcls = cls.toLowerCase();
+                if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                        && (lcls.contains("resolver") || lcls.contains("chooser") || ps.contains("intentresolver"))) {
+                    PhotoLog.add(this, "Choix d'application: " + ps + " / " + cls);
+                    if (PhotoBridgeActivity.isEnabled(this)) {
+                        handler.postDelayed(pickBridge, 350);
+                        handler.postDelayed(pickBridge, 1100);
+                    }
+                }
                 boolean cam = ps.toLowerCase().contains("camera") || cls.toLowerCase().contains("camera")
                         || cls.toLowerCase().contains("capture");
                 long nowT = SystemClock.uptimeMillis();
