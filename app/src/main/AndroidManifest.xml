@@ -38,7 +38,7 @@
         <!-- Smart Photo Bridge: desactive par defaut, active depuis l'ecran d'accueil -->
         <activity
             android:name=".PhotoBridgeActivity"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:excludeFromRecents="true"
             android:label="Smart Photo Bridge (photos Releve)"
