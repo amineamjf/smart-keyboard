@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 133 (Diag3)";
+    private static final String VERSION = "Version 134 (Test)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
@@ -407,6 +407,9 @@ public class MainActivity extends Activity {
                         }
                     }
                 }));
+        c1.addView(row("\uD83E\uDDEA", "Tester le pont photo",
+                subText("Simule une demande de photo: montre qui r\u00E9pond (liste ou cam\u00E9ra directe)"), null, () ->
+                        startActivity(new Intent(this, BridgeTestActivity.class))));
         c1.addView(row("\uD83D\uDD0D", "Diagnostic photo",
                 subText("Voir ce qui se passe quand l'application demande une photo"), null, () ->
                         new android.app.AlertDialog.Builder(this)
