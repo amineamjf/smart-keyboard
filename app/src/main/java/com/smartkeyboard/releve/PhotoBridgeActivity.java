@@ -43,6 +43,7 @@ import java.util.concurrent.Executors;
  * Le composant est desactive par defaut (voir setEnabled) pour ne pas changer le comportement habituel de la camera.
  */
 public class PhotoBridgeActivity extends Activity {
+    private static final int REQ_GALLERY = 7401;
     private static final class Item {
         String name;
         Uri uri;
@@ -267,6 +268,12 @@ public class PhotoBridgeActivity extends Activity {
         });
         root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
 
+        TextView browse = pill("Choisir une photo dans toute la galerie du téléphone", 0xFF263449, 0xFFFFFFFF);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(46));
+        bl.setMargins(0, dp(8), 0, 0);
+        root.addView(browse, bl);
+        browse.setOnClickListener(v -> openGallery());
+
         confirm = pill("", 0xFF16A34A, 0xFFFFFFFF);
         confirm.setTextSize(15);
         confirm.setOnClickListener(v -> confirmPick());
@@ -288,6 +295,71 @@ public class PhotoBridgeActivity extends Activity {
         confirm.setEnabled(sel >= 0);
         confirm.setAlpha(sel >= 0 ? 1f : 0.45f);
         confirm.setText(sel >= 0 ? "Utiliser cette photo" : "Choisissez une photo");
+    }
+
+    private void openGallery() {
+        try {
+            Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+            pick.setType("image/*");
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(Intent.createChooser(pick, "Choisir une photo du compteur"), REQ_GALLERY);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Galerie indisponible: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            PhotoLog.add(this, "Ouverture galerie impossible: " + t.getMessage());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_GALLERY) return;
+        Uri selected = data == null ? null : data.getData();
+        if (resultCode != RESULT_OK || selected == null) {
+            PhotoLog.add(this, "Choix galerie annule");
+            return;
+        }
+        PhotoLog.add(this, "Photo choisie depuis la galerie Android: " + selected.getAuthority());
+        deliver(selected);
+    }
+
+    /** Transfere les octets de la photo explicitement choisie dans la galerie. */
+    private void deliver(final Uri source) {
+        if (confirm != null) confirm.setEnabled(false);
+        pool.execute(() -> {
+            String err = null;
+            Intent res = new Intent();
+            try {
+                if (outUri != null) {
+                    try (InputStream in = getContentResolver().openInputStream(source);
+                         OutputStream os = getContentResolver().openOutputStream(outUri, "wt")) {
+                        if (in == null || os == null) throw new java.io.IOException("flux source ou destination indisponible");
+                        byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                        os.flush();
+                    }
+                    res.setData(outUri);
+                } else {
+                    Bitmap bm = decode(source, 480);
+                    if (bm == null) throw new java.io.IOException("image illisible");
+                    res.putExtra("data", bm);
+                }
+            } catch (Throwable t) {
+                err = String.valueOf(t.getMessage());
+            }
+            final String e = err;
+            ui.post(() -> {
+                if (e != null) {
+                    PhotoLog.add(this, "ECHEC envoi galerie: " + e);
+                    Toast.makeText(this, "Impossible d'envoyer la photo: " + e, Toast.LENGTH_LONG).show();
+                    if (confirm != null) confirm.setEnabled(true);
+                } else {
+                    PhotoLog.add(this, "Photo galerie envoyee a l'application appelante");
+                    setResult(RESULT_OK, res);
+                    finish();
+                }
+            });
+        });
     }
 
     private void cancel() {
