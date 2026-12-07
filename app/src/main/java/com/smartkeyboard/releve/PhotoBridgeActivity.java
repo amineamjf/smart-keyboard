@@ -116,6 +116,9 @@ public class PhotoBridgeActivity extends Activity {
             outUri = null;
         }
         loadItems();
+        PhotoLog.add(this, "Pont lance par " + getCallingPackage() + " | action=" + (in == null ? "?" : in.getAction())
+                + " | sortie=" + (outUri == null ? "aucune (miniature)" : outUri.getScheme() + "://" + outUri.getAuthority())
+                + " | photos=" + items.size() + " | auto=" + autoOn(this));
         if (autoOn(this)) {
             // mode automatique: la photo propre du compteur demande est renvoyee sans rien afficher
             Item best = null;
@@ -335,11 +338,13 @@ public class PhotoBridgeActivity extends Activity {
             final String e = err;
             ui.post(() -> {
                 if (e != null) {
+                    PhotoLog.add(this, "ECHEC envoi: " + e);
                     Toast.makeText(this, "Impossible d'envoyer la photo: " + e, Toast.LENGTH_LONG).show();
                     if (confirm != null) confirm.setEnabled(true);
                 } else {
                     if (autoOn(this) && it.row != null)
                         Toast.makeText(this, "\uD83D\uDCF7 Photo du compteur " + it.row.compteur + " envoy\u00E9e", Toast.LENGTH_SHORT).show();
+                    PhotoLog.add(this, "Photo envoyee: " + it.name + (it.row != null ? " (compteur " + it.row.compteur + ")" : ""));
                     setResult(RESULT_OK, res);
                     finish();
                 }

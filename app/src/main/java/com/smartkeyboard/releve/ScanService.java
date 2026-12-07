@@ -3654,6 +3654,7 @@ public class ScanService extends AccessibilityService {
     // ---------- Automatisation (tableau Excel) ----------
 
     public static boolean autoRunning = false;
+    private long lastCamLogT = 0;
     /** true: un ecart hors limites est saute (a confirmer); false: automatise quand meme. */
     public static boolean skipHigh = true;
     /** Anomalies (texte normalise) que l'auto doit sauter au lieu de photographier. */
@@ -5342,6 +5343,20 @@ public class ScanService extends AccessibilityService {
             if (!ps.equals(getPackageName()) && !ps.equals("com.android.systemui")
                     && !ps.contains("inputmethod")) {
                 awayFromApp = true;
+            }
+            try {
+                CharSequence cn = event.getClassName();
+                String cls = cn == null ? "" : cn.toString();
+                boolean cam = ps.toLowerCase().contains("camera") || cls.toLowerCase().contains("camera")
+                        || cls.toLowerCase().contains("capture");
+                long nowT = SystemClock.uptimeMillis();
+                if (cam && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                        && nowT - lastCamLogT > 4000 && !ps.equals(getPackageName())) {
+                    lastCamLogT = nowT;
+                    PhotoLog.add(this, "Ecran camera: " + ps + " / " + cls
+                            + "  (pont " + (PhotoBridgeActivity.isEnabled(this) ? "active" : "DESACTIVE") + ")");
+                }
+            } catch (Throwable ignored) {
             }
             if (ps.toLowerCase().contains("camera") && camKey.isEmpty() && !curKey.isEmpty()) {
                 camKey = curKey;

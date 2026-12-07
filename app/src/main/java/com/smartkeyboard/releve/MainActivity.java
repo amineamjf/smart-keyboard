@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 130 (Miroir)";
+    private static final String VERSION = "Version 131 (Diag)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
@@ -376,6 +376,15 @@ public class MainActivity extends Activity {
                     sqVal.setText(on ? "Oui" : "Non");
                     sqVal.setTextColor(on ? GREEN : GRAY);
                 }));
+        c1.addView(row("\uD83D\uDD0D", "Diagnostic photo",
+                subText("Voir ce qui se passe quand l'application demande une photo"), null, () ->
+                        new android.app.AlertDialog.Builder(this)
+                                .setTitle("Diagnostic Smart Photo Bridge")
+                                .setMessage("Pont: " + (PhotoBridgeActivity.isEnabled(this) ? "ACTIV\u00C9" : "D\u00C9SACTIV\u00C9")
+                                        + "\n\n" + PhotoLog.read(this))
+                                .setPositiveButton("Fermer", null)
+                                .setNeutralButton("Effacer", (d, w) -> PhotoLog.clear(this))
+                                .show()));
         c1.addView(row("\uD83D\uDCE5", "Photos de Smart RV2",
                 subText("Importer le ZIP export\u00E9 par Smart RV2 (dossier Photos)"), null, () ->
                         startActivity(new Intent(this, PhotoImportActivity.class))));
