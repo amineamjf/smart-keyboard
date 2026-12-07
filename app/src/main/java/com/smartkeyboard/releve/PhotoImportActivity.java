@@ -49,8 +49,12 @@ public class PhotoImportActivity extends Activity {
             final int[] c = importZip(zip);
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle("Photos Smart RV2")
-                    .setMessage(c[0] + " photo(s) importée(s)\n" + c[1] + " déjà présente(s)\n"
-                            + c[2] + " sans compteur correspondant dans le tableau")
+                    .setMessage(c[0] + " photo(s) importée(s)  (" + c[3] + " avec bandeau Smart RV2 seulement)\n"
+                            + c[1] + " déjà présente(s)\n"
+                            + c[2] + " sans compteur correspondant dans le tableau"
+                            + (c[3] > 0 ? "\n\nPour obtenir aussi la version SANS texte : dans Smart RV2, désactivez "
+                            + "« Bandeau sur les photos » (Relevés › Autres), refaites Export ZIP puis réimportez."
+                            : ""))
                     .setPositiveButton("OK", (d, w) -> finish())
                     .setOnCancelListener(d -> finish())
                     .show());
@@ -65,9 +69,32 @@ public class PhotoImportActivity extends Activity {
         return base;
     }
 
-    /** @return {importees, deja presentes, sans compteur} */
+    /** Reconnait le bandeau sombre (#0B1220) que Smart RV2 ajoute en bas des photos exportees. */
+    private static boolean looksBanded(byte[] b) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inSampleSize = 4;
+            Bitmap bm = BitmapFactory.decodeByteArray(b, 0, b.length, o);
+            if (bm == null) return false;
+            int w = bm.getWidth(), h = bm.getHeight(), hit = 0, tot = 0;
+            for (int y = Math.max(0, h - 3); y < h; y++) {
+                for (int x = w / 20; x < w - w / 20; x += Math.max(1, w / 40)) {
+                    int p = bm.getPixel(x, y);
+                    tot++;
+                    if (Math.abs(((p >> 16) & 255) - 0x0B) < 12 && Math.abs(((p >> 8) & 255) - 0x12) < 12
+                            && Math.abs((p & 255) - 0x20) < 14) hit++;
+                }
+            }
+            bm.recycle();
+            return tot > 0 && hit * 10 >= tot * 8;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** @return {importees, deja presentes, sans compteur, avec bandeau Smart RV2 seulement} */
     private int[] importZip(Uri zip) {
-        int ok = 0, dup = 0, miss = 0;
+        int ok = 0, dup = 0, miss = 0, band = 0;
         try (InputStream raw = getContentResolver().openInputStream(zip);
              ZipInputStream zin = new ZipInputStream(raw)) {
             ZipEntry e;
@@ -80,8 +107,9 @@ public class PhotoImportActivity extends Activity {
                     miss++;
                     continue;
                 }
-                String name = "meter_rv2_" + r.key.replaceAll("[^A-Za-z0-9]", "") + ".jpg";
-                if (r.photos != null && r.photos.contains(name)) {
+                String k2 = r.key.replaceAll("[^A-Za-z0-9]", "");
+                String nameClean = "meter_rv2_" + k2 + ".jpg", nameBand = "meter_rv2b_" + k2 + ".jpg";
+                if (r.photos != null && (r.photos.contains(nameClean) || r.photos.contains(nameBand))) {
                     dup++;
                     continue;
                 }
@@ -101,6 +129,8 @@ public class PhotoImportActivity extends Activity {
                     bm.recycle();
                     bytes = jo.toByteArray();
                 }
+                boolean banded = looksBanded(bytes);
+                String name = banded ? nameBand : nameClean;
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Images.Media.DISPLAY_NAME, name);
                 cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
@@ -110,6 +140,17 @@ public class PhotoImportActivity extends Activity {
                 try (OutputStream os = getContentResolver().openOutputStream(u, "w")) {
                     os.write(bytes);
                 }
+                if (!banded) {
+                    // version propre (pour Smart Photo Bridge) + version avec bandeau (galerie / tableau)
+                    try (java.io.FileOutputStream fo = new java.io.FileOutputStream(CleanPhotos.file(this, name))) {
+                        fo.write(bytes);
+                    }
+                    String when = PhotoStamp.validWhen(r.readAt) ? r.readAt.trim() : "";
+                    PhotoStamp.stampFresh(this, u, r, when, r.anomaly);
+                    if (!when.isEmpty()) PhotoStamp.saveWhen(this, name, when);
+                } else {
+                    band++;
+                }
                 r.photos = r.photos == null || r.photos.isEmpty() ? name : r.photos + "; " + name;
                 ok++;
             }
@@ -117,6 +158,6 @@ public class PhotoImportActivity extends Activity {
             // on garde ce qui a deja ete importe
         }
         if (ok > 0) ScanService.saveTable(this);
-        return new int[]{ok, dup, miss};
+        return new int[]{ok, dup, miss, band};
     }
 }

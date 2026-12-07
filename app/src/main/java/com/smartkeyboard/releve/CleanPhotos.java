@@ -24,7 +24,7 @@ final class CleanPhotos {
 
     /** Vrai si la photo est livrable sans aucun texte (copie propre, ou photo importee de Smart RV2). */
     static boolean isClean(Context c, String name) {
-        return name.startsWith("meter_rv2_") || file(c, name).isFile();
+        return file(c, name).isFile();
     }
 
     /** Copie les octets d'origine (tels que sortis de l'appareil photo) avant que le bandeau soit grave. */
