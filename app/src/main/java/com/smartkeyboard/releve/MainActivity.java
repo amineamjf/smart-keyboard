@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 125 (Flottants)";
+    private static final String VERSION = "Version 136 (Base stable, sans pont photo)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
