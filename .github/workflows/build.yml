@@ -72,3 +72,13 @@ jobs:
         with:
           name: releve-clavier-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Publish APK as a direct download (release apk-latest)
+        if: github.ref_name == 'rv2-bridge'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk releve-clavier.apk
+          gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --prerelease --title "Derniere version" --notes "APK direct"
+          gh release upload apk-latest releve-clavier.apk --clobber

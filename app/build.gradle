@@ -12,7 +12,7 @@ android {
         applicationId 'com.smartkeyboard.releve'
         minSdk 26
         targetSdk 34
-        versionCode runNo
+        versionCode 10000 + runNo
         versionName '1.0'
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
