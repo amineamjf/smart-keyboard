@@ -2354,6 +2354,17 @@ public class ScanService extends AccessibilityService {
 
     private void todoFinishScan(String why) {
         log("TODO: " + why);
+        if ("fin de liste".equals(why) && todoSeen.size() > 0) {
+            // la liste de l'application est la reference: ce qui n'y figure plus (deja saisi) quitte la liste
+            int gone = 0;
+            for (String k : new java.util.ArrayList<>(Meters.TODO.keySet())) {
+                if (!todoSeen.contains(k)) {
+                    Meters.TODO.remove(k);
+                    gone++;
+                }
+            }
+            if (gone > 0) log("TODO: " + gone + " compteurs deja traites retires de la liste");
+        }
         if (!todoDetails) {
             todoEnd("termine");
             return;
