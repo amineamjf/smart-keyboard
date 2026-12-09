@@ -15,7 +15,7 @@ android {
         versionCode 2099000000 + runNo
         versionName '1.0'
         ndk {
-            abiFilters 'arm64-v8a', 'armeabi-v7a'
+            if (project.hasProperty('ciAbi')) abiFilters project.property('ciAbi') else abiFilters 'arm64-v8a', 'armeabi-v7a'
         }
     }
 
