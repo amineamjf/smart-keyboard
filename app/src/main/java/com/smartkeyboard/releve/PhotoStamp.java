@@ -95,22 +95,20 @@ final class PhotoStamp {
             int w = out.getWidth(), h = out.getHeight();
 
             ArrayList<String> lines = new ArrayList<>();
-            lines.add("N° " + nz(r.compteur));
+            ArrayList<Integer> cols = new ArrayList<>();
+            lines.add("Compteur  " + nz(r.compteur));
+            cols.add(0xFFFFFFFF);
             String ct = nz(Meters.contractOf(r));
-            String cl = nz(Meters.colValue(r, "N CLIENT*", "NUM CLIENT*", "CODE CLIENT*", "REF CLIENT*", "REFERENCE CLIENT*", "NUMERO CLIENT*"));
-            StringBuilder l1 = new StringBuilder();
-            if (!ct.isEmpty()) l1.append("Contrat ").append(ct);
-            if (l1.length() > 0) lines.add(l1.toString());
+            if (!ct.isEmpty()) { lines.add("Contrat  " + ct); cols.add(0xFFFDE68A); }
             String nm = nz(Meters.nameOf(r));
-            if (!nm.isEmpty()) lines.add(nm);
+            if (!nm.isEmpty()) { lines.add("Client  " + nm); cols.add(0xFFE2E8F0); }
             String ad = nz(Meters.addressOf(r));
-            if (!ad.isEmpty()) lines.add(ad);
-            String tour = nz(Meters.tourneeOf(r));
+            if (!ad.isEmpty()) { lines.add("Adresse  " + ad); cols.add(0xFFCBD5E1); }
             String an = Meters.noAnomaly(anomaly) ? "" : nz(anomaly);
             StringBuilder last = new StringBuilder();
-            if (!nz(when).isEmpty()) last.append(last.length() > 0 ? "   |   " : "").append(when);
+            if (!nz(when).isEmpty()) last.append(when);
             if (!an.isEmpty()) last.append(last.length() > 0 ? "   |   " : "").append("Anomalie : ").append(an);
-            if (last.length() > 0) lines.add(last.toString());
+            if (last.length() > 0) { lines.add(last.toString()); cols.add(0xFFCBD5E1); }
 
             Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
             pt.setTypeface(Typeface.DEFAULT_BOLD);
@@ -120,8 +118,8 @@ final class PhotoStamp {
             float total = pad * 1.6f;
             float maxTotal = pad * 1.6f + (w / 11f) * 1.28f + 5 * (w / 24f) * 1.28f;
             for (int i = 0; i < lines.size(); i++) {
-                float max = i == 0 ? w / 18f : w / 36f;
-                float min = i == 0 ? w / 30f : w / 56f;
+                float max = i == 0 ? w / 20f : (i == 1 && lines.get(1).startsWith("Contrat") ? w / 31f : w / 37f);
+                float min = i == 0 ? w / 32f : w / 56f;
                 float x = max;
                 while (x > min) {
                     pt.setTextSize(x);
@@ -144,7 +142,7 @@ final class PhotoStamp {
             pt.setShadowLayer(Math.max(2f, w / 400f), 0, 0, 0xFF000000);
             for (int i = 0; i < lines.size(); i++) {
                 pt.setTextSize(sz[i]);
-                pt.setColor(i == 0 ? 0xFFFFD60A : (i == lines.size() - 1 ? 0xFFE2E8F0 : 0xFFFFFFFF));
+                pt.setColor(cols.get(i));
                 y += sz[i];
                 c.drawText(lines.get(i), pad, y, pt);
                 y += sz[i] * 0.28f;

@@ -141,17 +141,17 @@ public class CaptureActivity extends Activity {
         int w = out.getWidth(), h = out.getHeight();
 
         String num = r == null ? key : nz(r.compteur);
-        java.util.ArrayList<String> rest = new java.util.ArrayList<>();
+        java.util.ArrayList<String> lines = new java.util.ArrayList<>();
+        java.util.ArrayList<Integer> cols = new java.util.ArrayList<>();
+        lines.add("Compteur  " + num);
+        cols.add(0xFFFFFFFF);
         if (r != null) {
             String ct = nz(Meters.contractOf(r));
-            String cl = nz(Meters.colValue(r, "N CLIENT*", "NUM CLIENT*", "CODE CLIENT*", "REF CLIENT*", "REFERENCE CLIENT*", "NUMERO CLIENT*"));
-            StringBuilder l1 = new StringBuilder();
-            if (!ct.isEmpty()) l1.append("Contrat ").append(ct);
-            if (l1.length() > 0) rest.add(l1.toString());
+            if (!ct.isEmpty()) { lines.add("Contrat  " + ct); cols.add(0xFFFDE68A); }
             String nm = nz(Meters.nameOf(r));
-            if (!nm.isEmpty()) rest.add(nm);
+            if (!nm.isEmpty()) { lines.add("Client  " + nm); cols.add(0xFFE2E8F0); }
             String ad = nz(Meters.addressOf(r));
-            if (!ad.isEmpty()) rest.add(ad);
+            if (!ad.isEmpty()) { lines.add("Adresse  " + ad); cols.add(0xFFCBD5E1); }
         }
         // date, coordonnees et anomalie: uniquement a la main (depuis l'affichage de la photo), jamais automatiquement
 
@@ -159,14 +159,11 @@ public class CaptureActivity extends Activity {
         pt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         float pad = Math.max(16, w / 34f);
         float avail = w - 2 * pad;
-        java.util.ArrayList<String> lines = new java.util.ArrayList<>();
-        lines.add("N\u00B0 " + num);
-        lines.addAll(rest);
         float[] sz = new float[lines.size()];
         float total = pad * 1.6f;
         for (int i = 0; i < lines.size(); i++) {
-            float max = i == 0 ? w / 18f : w / 36f;
-            float min = i == 0 ? w / 30f : w / 56f;
+            float max = i == 0 ? w / 20f : (i == 1 && lines.get(1).startsWith("Contrat") ? w / 31f : w / 37f);
+            float min = i == 0 ? w / 32f : w / 56f;
             float x = max;
             while (x > min) {
                 pt.setTextSize(x);
@@ -189,7 +186,7 @@ public class CaptureActivity extends Activity {
         pt.setShadowLayer(Math.max(2f, w / 400f), 0, 0, 0xFF000000);
         for (int i = 0; i < lines.size(); i++) {
             pt.setTextSize(sz[i]);
-            pt.setColor(i == 0 ? 0xFFFFD60A : (i == lines.size() - 1 ? 0xFFE2E8F0 : 0xFFFFFFFF));
+            pt.setColor(cols.get(i));
             y += sz[i] * 1.0f;
             c.drawText(lines.get(i), pad, y, pt);
             y += sz[i] * 0.28f;
