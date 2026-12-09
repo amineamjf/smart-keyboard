@@ -125,3 +125,30 @@ jobs:
         run: |
           gh release view ci-emulator >/dev/null 2>&1 || gh release create ci-emulator --prerelease --title "Resultats emulateur" --notes "Captures et journaux du dernier test"
           for f in ci-out/01-accueil.png ci-out/02-tableau.png ci-out/seed.txt ci-out/start-table.txt ci-out/summary.txt ci-out/crashes.txt ci-out/logcat.txt ci-out/version.txt; do [ -f "$f" ] && gh release upload ci-emulator "$f" --clobber; done
+
+  unit:
+    runs-on: ubuntu-latest
+    if: github.ref_name == 'rv2-bridge'
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Unit tests (RV2 table merge)
+        run: gradle testDebugUnitTest --no-daemon --tests '*MergeRv2Test' 2>&1 | tee unit.log
+      - name: Publish unit test result
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p r; (grep -E "tests completed|BUILD|FAILED|PASSED" unit.log || true) > r/unit-summary.txt
+          cp -r app/build/test-results/testDebugUnitTest r/ 2>/dev/null || true
+          ls r/testDebugUnitTest/*.xml >/dev/null 2>&1 && cp r/testDebugUnitTest/*.xml r/unit-report.xml
+          gh release view ci-emulator >/dev/null 2>&1 || gh release create ci-emulator --prerelease --title "Resultats" --notes "tests"
+          for f in r/unit-summary.txt r/unit-report.xml; do [ -f "$f" ] && gh release upload ci-emulator "$f" --clobber; done
