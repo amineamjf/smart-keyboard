@@ -124,4 +124,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view ci-emulator >/dev/null 2>&1 || gh release create ci-emulator --prerelease --title "Resultats emulateur" --notes "Captures et journaux du dernier test"
-          for f in ci-out/01-accueil.png ci-out/summary.txt ci-out/crashes.txt ci-out/logcat.txt ci-out/version.txt; do [ -f "$f" ] && gh release upload ci-emulator "$f" --clobber; done
+          for f in ci-out/01-accueil.png ci-out/02-tableau.png ci-out/seed.txt ci-out/start-table.txt ci-out/summary.txt ci-out/crashes.txt ci-out/logcat.txt ci-out/version.txt; do [ -f "$f" ] && gh release upload ci-emulator "$f" --clobber; done
