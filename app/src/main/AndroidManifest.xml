@@ -117,6 +117,11 @@
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
         <provider
+            android:name=".BridgeProvider"
+            android:authorities="com.smartkeyboard.releve.bridge"
+            android:exported="true" />
+
+        <provider
             android:name=".ShareProvider"
             android:authorities="com.smartkeyboard.releve.share"
             android:exported="false"

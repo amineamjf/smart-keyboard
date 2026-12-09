@@ -356,7 +356,7 @@ public class PhotoViewerActivity extends Activity {
     private void setAnomaly(String name, String an) {
         row.anomaly = an;
         ScanService.saveTable(this);
-        applyStamp(name, PhotoStamp.whenOf(this, name), an);
+        applyStamp(name, PhotoStamp.manualWhen(this, name), an);
     }
 
     private void applyStamp(String name, String when, String an) {

@@ -43,6 +43,16 @@ final class PhotoStamp {
         return new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(new Date());
     }
 
+    /** Date saisie a la main pour la photo, sinon vide (le bandeau n'affiche jamais de date automatique). */
+    static String manualWhen(Context c, String name) {
+        try {
+            String v = c.getSharedPreferences("photo_meta", Context.MODE_PRIVATE).getString("when_" + name, null);
+            return v == null ? "" : v;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     static void saveWhen(Context c, String name, String when) {
         try {
             c.getSharedPreferences("photo_meta", Context.MODE_PRIVATE).edit().putString("when_" + name, when).apply();
@@ -90,7 +100,6 @@ final class PhotoStamp {
             String cl = nz(Meters.colValue(r, "N CLIENT*", "NUM CLIENT*", "CODE CLIENT*", "REF CLIENT*", "REFERENCE CLIENT*", "NUMERO CLIENT*"));
             StringBuilder l1 = new StringBuilder();
             if (!ct.isEmpty()) l1.append("Contrat ").append(ct);
-            if (!cl.isEmpty()) l1.append(l1.length() > 0 ? "   |   " : "").append("Client N° ").append(cl);
             if (l1.length() > 0) lines.add(l1.toString());
             String nm = nz(Meters.nameOf(r));
             if (!nm.isEmpty()) lines.add(nm);
@@ -99,7 +108,6 @@ final class PhotoStamp {
             String tour = nz(Meters.tourneeOf(r));
             String an = Meters.noAnomaly(anomaly) ? "" : nz(anomaly);
             StringBuilder last = new StringBuilder();
-            if (!tour.isEmpty()) last.append("Tournée ").append(tour);
             if (!nz(when).isEmpty()) last.append(last.length() > 0 ? "   |   " : "").append(when);
             if (!an.isEmpty()) last.append(last.length() > 0 ? "   |   " : "").append("Anomalie : ").append(an);
             if (last.length() > 0) lines.add(last.toString());

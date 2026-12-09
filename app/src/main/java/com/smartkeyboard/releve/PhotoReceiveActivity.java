@@ -27,6 +27,7 @@ public class PhotoReceiveActivity extends Activity {
             finish();
             return;
         }
+        ScanService.ensureLoaded(this);   // processus froid: le tableau doit etre charge avant toute fusion ou sauvegarde
         Intent in = getIntent();
         if ("table".equals(in.getStringExtra("kind"))) {
             receiveTable(in);
@@ -96,7 +97,7 @@ public class PhotoReceiveActivity extends Activity {
     }
 
     /** Date locale "dd/MM/yyyy HH:mm" -> ISO UTC (vide si inconnue). */
-    private static String localToIso(String l) {
+    static String localToIso(String l) {
         try {
             if (l == null || l.length() < 16 || l.startsWith("?")) return "";
             java.util.Date d = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.FRANCE).parse(l);
@@ -112,21 +113,29 @@ public class PhotoReceiveActivity extends Activity {
      * Retour vers Smart RV2 (appele par RV2 quand il s'ouvre): les nouveaux index saisis ici pour le cycle en cours.
      * Lecture seule, un fichier JSON dans le cache partage. RV2 decide: il ne remplace jamais une lecture existante.
      */
+    /** Lignes a renvoyer a RV2: nouvel index saisi ici, ou anomalie lue dans l'application d'origine. */
+    static org.json.JSONArray backItems() throws org.json.JSONException {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        for (Meters.Row r : Meters.ROWS) {
+            boolean idx = r.newIdx != null && !r.newIdx.trim().isEmpty();
+            boolean an = r.anomaly != null && !r.anomaly.trim().isEmpty();
+            if (!idx && !an) continue;
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("meter", r.compteur);
+            o.put("contract", r.contrat);
+            o.put("current", idx ? r.newIdx.trim() : "");
+            o.put("readAt", localToIso(r.readAt));
+            o.put("anomaly", r.anomaly == null ? "" : r.anomaly);
+            o.put("annotation", r.annotation == null ? "" : r.annotation);
+            o.put("sent", r.status == Meters.SENT);
+            arr.put(o);
+        }
+        return arr;
+    }
+
     private void sendBack() {
         try {
-            org.json.JSONArray arr = new org.json.JSONArray();
-            for (Meters.Row r : Meters.ROWS) {
-                if (r.newIdx == null || r.newIdx.trim().isEmpty()) continue;
-                org.json.JSONObject o = new org.json.JSONObject();
-                o.put("meter", r.compteur);
-                o.put("contract", r.contrat);
-                o.put("current", r.newIdx.trim());
-                o.put("readAt", localToIso(r.readAt));
-                o.put("anomaly", r.anomaly == null ? "" : r.anomaly);
-                o.put("annotation", r.annotation == null ? "" : r.annotation);
-                o.put("sent", r.status == Meters.SENT);
-                arr.put(o);
-            }
+            org.json.JSONArray arr = backItems();
             java.io.File dir = new java.io.File(getCacheDir(), "share");
             dir.mkdirs();
             java.io.File f = new java.io.File(dir, "retour_rv2.json");

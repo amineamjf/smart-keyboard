@@ -129,6 +129,13 @@ public class CaptureActivity extends Activity {
             bmp = android.graphics.Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, true);
             if (bmp != src) src.recycle();
         }
+        if (PhotoIngest.squareOn(this) && bmp.getWidth() != bmp.getHeight()) {   // photo carree 1:1, recadree au centre
+            int side = Math.min(bmp.getWidth(), bmp.getHeight());
+            android.graphics.Bitmap sq = android.graphics.Bitmap.createBitmap(bmp,
+                    (bmp.getWidth() - side) / 2, (bmp.getHeight() - side) / 2, side, side);
+            if (sq != bmp) bmp.recycle();
+            bmp = sq;
+        }
         android.graphics.Bitmap out = bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, true);
         if (out != bmp) bmp.recycle();
         int w = out.getWidth(), h = out.getHeight();
@@ -140,18 +147,13 @@ public class CaptureActivity extends Activity {
             String cl = nz(Meters.colValue(r, "N CLIENT*", "NUM CLIENT*", "CODE CLIENT*", "REF CLIENT*", "REFERENCE CLIENT*", "NUMERO CLIENT*"));
             StringBuilder l1 = new StringBuilder();
             if (!ct.isEmpty()) l1.append("Contrat ").append(ct);
-            if (!cl.isEmpty()) l1.append(l1.length() > 0 ? "   |   " : "").append("Client N\u00B0 ").append(cl);
             if (l1.length() > 0) rest.add(l1.toString());
             String nm = nz(Meters.nameOf(r));
             if (!nm.isEmpty()) rest.add(nm);
             String ad = nz(Meters.addressOf(r));
             if (!ad.isEmpty()) rest.add(ad);
         }
-        String when = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(new Date());
-        String tour = r == null ? "" : nz(Meters.tourneeOf(r));
-        String an = r == null ? "" : nz(r.anomaly);
-        rest.add((tour.isEmpty() ? "" : "Tourn\u00E9e " + tour + "   |   ") + when
-                + (an.isEmpty() ? "" : "   |   Anomalie : " + an));
+        // date, coordonnees et anomalie: uniquement a la main (depuis l'affichage de la photo), jamais automatiquement
 
         android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         pt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);

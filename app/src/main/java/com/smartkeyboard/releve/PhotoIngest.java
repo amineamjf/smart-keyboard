@@ -89,9 +89,7 @@ final class PhotoIngest {
                 try (FileOutputStream fo = new FileOutputStream(CleanPhotos.file(c, name))) {
                     fo.write(bytes);
                 }
-                String when = PhotoStamp.validWhen(r.readAt) ? r.readAt.trim() : "";
-                PhotoStamp.stampFresh(c, u, r, when, r.anomaly);
-                if (!when.isEmpty()) PhotoStamp.saveWhen(c, name, when);
+                PhotoStamp.stampFresh(c, u, r, "", "");   // bandeau: compteur, contrat, nom, adresse seulement
             }
             r.photos = r.photos == null || r.photos.isEmpty() ? name : r.photos + "; " + name;
             return banded ? BANDED : CLEAN;
