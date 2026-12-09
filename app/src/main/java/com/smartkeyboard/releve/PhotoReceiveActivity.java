@@ -80,14 +80,53 @@ public class PhotoReceiveActivity extends Activity {
             }
             byte[] raw = read(cd.getItemAt(0).getUri());
             org.json.JSONArray arr = new org.json.JSONArray(new String(raw, "UTF-8"));
+            newCycleIfAny(in.getStringExtra("cycle"));
             int[] c = Meters.mergeRv2(arr);
-            if (c[0] + c[1] > 0) ScanService.saveTable(this);
+            if (c[0] + c[1] > 0 || cycleChanged) ScanService.saveTable(this);
             setResult(RESULT_OK, new Intent().putExtra("added", c[0]).putExtra("updated", c[1])
                     .putExtra("conflicts", c[2]).putExtra("count", arr.length()));
         } catch (Throwable ignored) {
         }
         finish();
         overridePendingTransition(0, 0);
+    }
+
+    private boolean cycleChanged;
+
+    /**
+     * Debut d'un nouveau cycle d'inventaire detecte par Smart RV2 (premiere lecture a partir du jour de coupure):
+     * le tableau en cours est archive tel quel (files/archive/table_AAAA-MM.tsv) puis remplace par celui du nouveau cycle.
+     * Le tout premier cycle connu est seulement memorise, sans rien archiver ni effacer.
+     */
+    private void newCycleIfAny(String cycle) {
+        cycleChanged = false;
+        if (cycle == null || cycle.length() != 7) return;
+        android.content.SharedPreferences sp = getSharedPreferences("cycle", MODE_PRIVATE);
+        String cur = sp.getString("cur", "");
+        if (cur.isEmpty()) {
+            sp.edit().putString("cur", cycle).apply();
+            return;
+        }
+        if (cycle.compareTo(cur) <= 0) return;
+        try {
+            java.io.File src = new java.io.File(getFilesDir(), "table.tsv");
+            if (src.exists()) {
+                java.io.File dir = new java.io.File(getFilesDir(), "archive");
+                dir.mkdirs();
+                java.io.File dst = new java.io.File(dir, "table_" + cur + ".tsv");
+                try (java.io.InputStream is = new java.io.FileInputStream(src);
+                     java.io.OutputStream os = new java.io.FileOutputStream(dst)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
+                }
+                if (dst.length() != src.length()) return; // archive incomplete: on ne touche a rien
+            }
+            Meters.resetTable();
+            sp.edit().putString("cur", cycle).apply();
+            cycleChanged = true;
+        } catch (Throwable ignored) {
+        }
     }
 
     private byte[] read(Uri u) throws java.io.IOException {

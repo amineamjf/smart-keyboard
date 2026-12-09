@@ -686,6 +686,31 @@ public final class Meters {
         return new int[]{added, updated, conflicts};
     }
 
+    /** Cycle (YYYY-MM) d'une date ISO: a partir du jour 'cut' du mois on est dans le cycle de ce mois, avant dans celui du mois precedent. */
+    public static String cycleOf(String iso, int cut) {
+        try {
+            if (iso == null || iso.length() < 10) return "";
+            int y = Integer.parseInt(iso.substring(0, 4)), m = Integer.parseInt(iso.substring(5, 7)),
+                    d = Integer.parseInt(iso.substring(8, 10));
+            if (d < cut) {
+                m--;
+                if (m == 0) {
+                    m = 12;
+                    y--;
+                }
+            }
+            return String.format(java.util.Locale.ROOT, "%04d-%02d", y, m);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** Vide le tableau (apres archivage d'un cycle). */
+    public static synchronized void resetTable() {
+        ROWS.clear();
+        MAP.clear();
+    }
+
     /** Noms des vraies photos (.jpg) du compteur; "PHOTO PRISE" et autres marques ne comptent pas. */
     public static java.util.ArrayList<String> photoNames(Row r) {
         java.util.ArrayList<String> out = new java.util.ArrayList<>();

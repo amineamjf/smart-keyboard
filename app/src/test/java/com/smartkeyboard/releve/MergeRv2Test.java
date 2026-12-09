@@ -79,4 +79,12 @@ public class MergeRv2Test {
         assertEquals(0, again[1]);
         assertEquals(2, Meters.ROWS.size());
     }
+
+    @Test
+    public void cycleStartsFromCutDay() {
+        assertEquals("2026-12", Meters.cycleOf("2026-12-18T09:00:00.000Z", 18));
+        assertEquals("2026-11", Meters.cycleOf("2026-12-05T09:00:00.000Z", 18));
+        assertEquals("2025-12", Meters.cycleOf("2026-01-10T09:00:00.000Z", 18));
+        assertEquals("", Meters.cycleOf("", 18));
+    }
 }
