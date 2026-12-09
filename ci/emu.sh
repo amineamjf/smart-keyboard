@@ -8,7 +8,7 @@ adb install -r "$APK" > $OUT/install1.txt 2>&1
 adb install -r "$APK" > $OUT/install2.txt 2>&1
 # jeu de donnees de test (table.tsv) copie dans les donnees du debug APK, puis ecrans du tableau
 adb push ci/table.tsv /data/local/tmp/table.tsv > /dev/null 2>&1
-adb shell "run-as com.smartkeyboard.releve cp /data/local/tmp/table.tsv files/table.tsv" > $OUT/seed.txt 2>&1
+adb shell "run-as com.smartkeyboard.releve sh -c 'mkdir -p files; cp /data/local/tmp/table.tsv files/table.tsv'" > $OUT/seed.txt 2>&1
 adb root > /dev/null 2>&1; sleep 3
 adb shell am start -n com.smartkeyboard.releve/.MainActivity > $OUT/start.txt 2>&1
 sleep 8
