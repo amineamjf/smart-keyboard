@@ -429,7 +429,7 @@ public class KeyboardService extends InputMethodService {
         stripBox = new LinearLayout(this);
         stripBox.setOrientation(LinearLayout.VERTICAL);
         stripBox.setBackgroundColor(C_STRIP_BG);
-        stripBox.setPadding(dp(2), dp(2), dp(2), dp(2));
+        stripBox.setPadding(dp(2), dp(2), dp(2), 0); // espace carte/touches reduit d'environ 80 %
         // ligne d'etat fine: tournee + progression, ou alerte (saute / hors limites)
         stTop = new LinearLayout(this);
         stTop.setOrientation(LinearLayout.HORIZONTAL);
@@ -1717,7 +1717,7 @@ public class KeyboardService extends InputMethodService {
         // sans depasser 55 % de l'ecran
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
-        int keyW = Math.round((screenW - dp(4)) * (3f / 4.05f) / 3f);
+        int keyW = Math.round((screenW - dp(4)) * (3f / 4.2f) / 3f);
         int totalH = Math.min(4 * Math.round(keyW * 0.76f), Math.round(screenH * 0.55f));
         totalH = Math.max(totalH, dp(4 * 54));
 
@@ -1750,10 +1750,10 @@ public class KeyboardService extends InputMethodService {
         right.setOrientation(LinearLayout.VERTICAL);
 
         SpannableString valider = new SpannableString("\u2192\nVALIDER\nL'INDEX");
-        valider.setSpan(new RelativeSizeSpan(2f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        valider.setSpan(new RelativeSizeSpan(1.7f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         validLabel = valider;
         SpannableString stopTxt = new SpannableString("\u25A0\nSTOP\nAUTO");
-        stopTxt.setSpan(new RelativeSizeSpan(2f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        stopTxt.setSpan(new RelativeSizeSpan(1.7f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         stopLabel = stopTxt;
         validBtn = makeKey(valider, C_GREEN, C_GREEN_SH, 0xFFFFFFFF, 13, () -> {
             if (ScanService.autoRunning) {
@@ -1763,28 +1763,30 @@ public class KeyboardService extends InputMethodService {
                 press("OK");
             }
         });
+        validBtn.setAutoSizeTextTypeUniformWithConfiguration(8, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        validBtn.setPadding(dp(2), 0, dp(2), 0);
         validStopShown = false;
         applyValidState(ScanService.autoRunning);
-        right.addView(validBtn, lpkd(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2.0f));
+        right.addView(validBtn, lpkd(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.8f));
         validHandler.removeCallbacks(validTick);
         validHandler.postDelayed(validTick, 300);
 
-        right.addView(makeKey("ANOMALIE", C_AMBER, C_AMBER_SH, 0xFFFFFFFF, 13, () -> {
+        Button anom = makeKey("ANOMALIE", C_AMBER, C_AMBER_SH, 0xFFFFFFFF, 13, () -> {
             autoHandler.removeCallbacks(autoSubmit);
             setInputView(buildAnomalyMenu());
-        }), lpkd(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.95f));
+        });
+        anom.setAutoSizeTextTypeUniformWithConfiguration(8, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        anom.setPadding(dp(2), 0, dp(2), 0);
+        right.addView(anom, lpkd(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.9f));
 
-        LinearLayout srow = new LinearLayout(this);
-        srow.setOrientation(LinearLayout.HORIZONTAL);
-        srow.addView(modernKey("Rechercher", 0xFF2F66F0, 0xFF1D4ED8, () -> search()),
-                lpkd(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        srow.addView(modernKey("\u21A9 Dernier", 0xFF1E3A8A, 0xFF12286B, () -> openLastSent()),
-                lpkd(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.62f));
-        right.addView(srow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f));
+        // Rechercher et Dernier: l'un au-dessus de l'autre (largeur pleine) au lieu de cote a cote
+        right.addView(modernKey("Rechercher", 0xFF2F66F0, 0xFF1D4ED8, () -> search()),
+                lpkd(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.65f));
+        right.addView(modernKey("\u21A9 Dernier", 0xFF1E3A8A, 0xFF12286B, () -> openLastSent()),
+                lpkd(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.65f));
 
         root.addView(left, new LinearLayout.LayoutParams(0, totalH, 3f));
-        root.addView(right, new LinearLayout.LayoutParams(0, totalH, 1.05f));
+        root.addView(right, new LinearLayout.LayoutParams(0, totalH, 1.2f));
         return root;
     }
 
