@@ -1701,12 +1701,12 @@ public class KeyboardService extends InputMethodService {
         root.setBackgroundColor(C_BG);
         root.setPadding(dp(2), dp(0), dp(2), dp(0));
 
-        // hauteur de touche = 95 % de sa largeur (colonne des chiffres = 3/4.35 de la largeur, 3 touches par ligne),
+        // hauteur de touche = 76 % de sa largeur (95 % moins 20 %) (colonne des chiffres = 3/4.35 de la largeur, 3 touches par ligne),
         // sans depasser 55 % de l'ecran
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
         int keyW = Math.round((screenW - dp(4)) * (3f / 4.35f) / 3f);
-        int totalH = Math.min(4 * Math.round(keyW * 0.95f), Math.round(screenH * 0.55f));
+        int totalH = Math.min(4 * Math.round(keyW * 0.76f), Math.round(screenH * 0.55f));
         totalH = Math.max(totalH, dp(4 * 54));
 
         // Colonne gauche : chiffres
