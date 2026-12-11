@@ -242,6 +242,14 @@ public class KeyboardService extends InputMethodService {
         return p;
     }
 
+    /** Touches des chiffres: espace entre touches plus que double (5 dp au lieu de 2) pour eviter les appuis voisins. */
+    private LinearLayout.LayoutParams lpkd(int w, int h, float weight) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h, weight);
+        int m = dp(2.5f);
+        p.setMargins(m, m, m, m);
+        return p;
+    }
+
     /** Retrait a droite (7% de l'ecran): clavier plus etroit, utilisable a une main (gauche). */
     private int keysInsetRight() {
         return Math.round(getResources().getDisplayMetrics().widthPixels * 0.07f);
@@ -1705,7 +1713,7 @@ public class KeyboardService extends InputMethodService {
         // sans depasser 55 % de l'ecran
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
-        int keyW = Math.round((screenW - dp(4)) * (3f / 4.35f) / 3f);
+        int keyW = Math.round((screenW - dp(4)) * (3f / 4.05f) / 3f);
         int totalH = Math.min(4 * Math.round(keyW * 0.76f), Math.round(screenH * 0.55f));
         totalH = Math.max(totalH, dp(4 * 54));
 
@@ -1718,7 +1726,7 @@ public class KeyboardService extends InputMethodService {
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
             for (String k : row) {
-                r.addView(digit(k), lpk(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+                r.addView(digit(k), lpkd(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             }
             left.addView(r, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -1726,10 +1734,10 @@ public class KeyboardService extends InputMethodService {
         LinearLayout last = new LinearLayout(this);
         last.setOrientation(LinearLayout.HORIZONTAL);
         last.addView(makeKey("\u2715\nEffacer tout", 0xFFC62828, 0xFF8E1B1B, 0xFFFFFFFF, 12,
-                () -> clearAll()), lpk(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        last.addView(digit("0"), lpk(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+                () -> clearAll()), lpkd(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        last.addView(digit("0"), lpkd(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         last.addView(makeKey("\u232B\nEffacer", C_DARK, C_DARK_SH, C_TEXT, 12,
-                () -> press("<")), lpk(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+                () -> press("<")), lpkd(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         left.addView(last, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -1753,26 +1761,26 @@ public class KeyboardService extends InputMethodService {
         });
         validStopShown = false;
         applyValidState(ScanService.autoRunning);
-        right.addView(validBtn, lpk(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2.0f));
+        right.addView(validBtn, lpkd(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2.0f));
         validHandler.removeCallbacks(validTick);
         validHandler.postDelayed(validTick, 300);
 
         right.addView(makeKey("ANOMALIE", C_AMBER, C_AMBER_SH, 0xFFFFFFFF, 13, () -> {
             autoHandler.removeCallbacks(autoSubmit);
             setInputView(buildAnomalyMenu());
-        }), lpk(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.95f));
+        }), lpkd(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.95f));
 
         LinearLayout srow = new LinearLayout(this);
         srow.setOrientation(LinearLayout.HORIZONTAL);
         srow.addView(modernKey("Rechercher", 0xFF2F66F0, 0xFF1D4ED8, () -> search()),
-                lpk(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+                lpkd(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         srow.addView(modernKey("\u21A9 Dernier", 0xFF1E3A8A, 0xFF12286B, () -> openLastSent()),
-                lpk(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.62f));
+                lpkd(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.62f));
         right.addView(srow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f));
 
         root.addView(left, new LinearLayout.LayoutParams(0, totalH, 3f));
-        root.addView(right, new LinearLayout.LayoutParams(0, totalH, 1.35f));
+        root.addView(right, new LinearLayout.LayoutParams(0, totalH, 1.05f));
         return root;
     }
 
