@@ -222,8 +222,10 @@ public class KeyboardService extends InputMethodService {
 
     private LinearLayout.LayoutParams lpT(int w, int h, float weight) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h, weight);
-        int m = dp(2.5f);
-        p.setMargins(m, m, m, m);
+        int m = dp(2f);
+        // 0,5 dp au-dessus (moitie de l'ancien espace avec la carte du compteur), 3,5 dp en dessous:
+        // 4 dp entre deux rangees (double de l'ancien 2 dp)
+        p.setMargins(m, dp(0.5f), m, dp(3.5f));
         return p;
     }
 
@@ -242,7 +244,7 @@ public class KeyboardService extends InputMethodService {
         return p;
     }
 
-    /** Touches des chiffres: espace entre touches plus que double (5 dp au lieu de 2) pour eviter les appuis voisins. */
+    /** Touches des chiffres: espace entre touches double (4 dp au lieu de 2) pour eviter les appuis voisins. */
     private LinearLayout.LayoutParams lpkd(int w, int h, float weight) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h, weight);
         int m = dp(2.5f);
