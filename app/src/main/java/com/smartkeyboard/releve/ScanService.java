@@ -2309,6 +2309,7 @@ public class ScanService extends AccessibilityService {
     private void todoEnd(String why) {
         todoPhase = 0;
         int filled = Meters.fillFromTodo();
+        Meters.resolveIncomplete();
         saveTable(this);
         final java.io.File tf = new java.io.File(getFilesDir(), "todo.tsv");
         SAVER.execute(() -> Meters.saveTodo(tf));
@@ -3964,6 +3965,17 @@ public class ScanService extends AccessibilityService {
             r2.warn = "compteur different: tableau " + r2.compteur + " / ecran " + id;
             try { Meters.addAlias(Meters.key(id), r2); } catch (Exception ignored) { }
             log("retrouve par nom: " + id + " -> " + r2.compteur);
+        }
+        if (r2 == null) {
+            r2 = Meters.matchIncomplete(id, screenValue(root, "CONTRAT"), null);
+            if (r2 != null) {
+                r2.warn = "numero partiel " + id + " -> " + r2.compteur;
+                try { Meters.addAlias(Meters.key(id), r2); } catch (Exception ignored) { }
+                log("retrouve par contrat/numero partiel: " + id + " -> " + r2.compteur);
+            }
+        }
+        if (r2 != null) {
+            // deja trouve
         } else {
             log("absent du tableau: " + id + " | nom=" + screenValue(root, "NOM") + " | adresse=" + screenValue(root, "ADRESSE"));
         }

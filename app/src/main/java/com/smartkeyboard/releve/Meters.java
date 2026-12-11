@@ -573,6 +573,86 @@ public final class Meters {
         return r;
     }
 
+
+    // ---------- Compteurs incomplets (numero tronque ou contrat seul) ----------
+
+    private static String digitsOnly(String s) {
+        return s == null ? "" : s.replaceAll("\\D", "").replaceFirst("^0+(?=\\d)", "");
+    }
+
+    /**
+     * Retrouve la ligne du tableau qui correspond a un compteur vu avec un numero tronque et/ou un
+     * contrat seul. Resultat unique obligatoire (jamais de supposition): contrat identique d'abord,
+     * puis fin/partie du numero (4 caracteres au moins), la liste "A realiser" servant de relais.
+     */
+    public static Row matchIncomplete(String id, String contract, Row self) {
+        String k = key(id);
+        String ct = digitsOnly(contract);
+        if (!ct.isEmpty()) {
+            Row hit = null;
+            for (Row r : ROWS) {
+                if (r == self || r.extra || r.status == UNLISTED) continue;
+                if (digitsOnly(contractOf(r)).equals(ct)) {
+                    if (hit != null) { hit = null; break; }
+                    hit = r;
+                }
+            }
+            if (hit != null) return hit;
+            Todo t = null;
+            for (Todo x : TODO.values()) if (digitsOnly(x.contract).equals(ct)) { t = x; break; }
+            if (t != null) {
+                Row r = MAP.get(t.key);
+                if (r != null && r != self && !r.extra && r.status != UNLISTED) return r;
+            }
+        }
+        if (k.length() >= 4) {
+            Row hit = null;
+            int n = 0;
+            for (Row r : ROWS) {
+                if (r == self || r.extra || r.status == UNLISTED) continue;
+                String rk = r.key;
+                if (rk.equals(k)) return r;
+                if (rk.endsWith(k) || rk.contains(k)) { hit = r; n++; if (n > 1) break; }
+            }
+            if (n == 1) return hit;
+            if (n == 0) {
+                for (Todo x : TODO.values()) {
+                    if (x.key.endsWith(k) || x.key.contains(k)) {
+                        Row r = MAP.get(x.key);
+                        if (r != null && r != self && !r.extra && r.status != UNLISTED) { hit = r; n++; if (n > 1) break; }
+                    }
+                }
+                if (n == 1) return hit;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Fusionne les lignes "absent du tableau / non repertorie" avec la vraie ligne quand elle existe:
+     * l'index saisi, la photo, l'anomalie passent sur la ligne d'origine (qui garde sa place dans la tournee).
+     * Ne touche jamais une ligne deja envoyee ni une ligne qui a deja un index.
+     * @return nombre de lignes fusionnees
+     */
+    public static int resolveIncomplete() {
+        int n = 0;
+        for (Row r : new ArrayList<>(ROWS)) {
+            if (!(r.extra || r.status == UNLISTED)) continue;
+            Row m = matchIncomplete(r.key, r.contrat, r);
+            if (m == null || m.status == SENT || !m.newIdx.isEmpty()) continue;
+            if (!r.newIdx.isEmpty()) { m.newIdx = r.newIdx; m.readAt = r.readAt; }
+            if (m.anomaly.isEmpty()) m.anomaly = r.anomaly;
+            if (m.annotation.isEmpty()) m.annotation = r.annotation;
+            if (m.photos.isEmpty()) m.photos = r.photos;
+            m.note = "compl\u00E9t\u00E9 depuis le num\u00E9ro partiel " + r.compteur + (m.note.isEmpty() ? "" : " | " + m.note);
+            if (m.status == NEW && !m.newIdx.isEmpty()) m.status = NODATA;
+            addAlias(r.key, m);
+            remove(r);
+            n++;
+        }
+        return n;
+    }
+
     public static void remove(Row r) {
         ROWS.remove(r);
         if (MAP.get(r.key) == r) MAP.remove(r.key);

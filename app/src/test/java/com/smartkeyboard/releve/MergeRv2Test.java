@@ -87,4 +87,28 @@ public class MergeRv2Test {
         assertEquals("2025-12", Meters.cycleOf("2026-01-10T09:00:00.000Z", 18));
         assertEquals("", Meters.cycleOf("", 18));
     }
+
+    @Test
+    public void partialMeterMergesIntoRealRowKeepingOrder() throws Exception {
+        row("A1", "1");
+        Meters.Row real = row("04218776", "50");
+        row("B2", "3");
+        real.contrat = "123456";
+        Meters.Row bare = Meters.addExtra("4218776", Meters.key("4218776"));
+        bare.newIdx = "77";
+        assertEquals(1, Meters.resolveIncomplete());
+        assertEquals("77", real.newIdx);
+        assertEquals(3, Meters.ROWS.size());
+        assertEquals(real, Meters.ROWS.get(1));
+    }
+
+    @Test
+    public void ambiguousPartialIsNeverMerged() throws Exception {
+        row("11114218", "1");
+        row("22224218", "2");
+        Meters.Row bare = Meters.addExtra("4218", Meters.key("4218"));
+        bare.newIdx = "5";
+        assertEquals(0, Meters.resolveIncomplete());
+        assertEquals(3, Meters.ROWS.size());
+    }
 }
