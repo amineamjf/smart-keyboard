@@ -83,7 +83,10 @@ final class QuickPanel extends LinearLayout {
     }
 
     int heightPx() {
-        return Math.round(304 * d);
+        // plus haut pour que les touches soient au moins aussi hautes que larges (moins d'erreurs au doigt),
+        // sans depasser 62 % de l'ecran
+        int cap = Math.round(getResources().getDisplayMetrics().heightPixels * 0.62f);
+        return Math.min(Math.round(356 * d), cap);
     }
 
     // ---------------------------------------------------------------- petits outils
