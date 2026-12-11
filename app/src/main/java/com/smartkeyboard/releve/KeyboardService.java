@@ -244,11 +244,13 @@ public class KeyboardService extends InputMethodService {
         return p;
     }
 
-    /** Touches des chiffres: espace entre touches double (4 dp au lieu de 2) pour eviter les appuis voisins. */
+    /** Touches des chiffres: espace lateral plus large (3,2 dp au lieu de 2), espace vertical inchange pour eviter les appuis voisins. */
     private LinearLayout.LayoutParams lpkd(int w, int h, float weight) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h, weight);
-        int m = dp(2.5f);
-        p.setMargins(m, m, m, m);
+        // cote a cote: 3,2 dp (environ +60 % par rapport a 2 dp); entre rangees: 2 dp comme avant;
+        // au-dessus de la 1re rangee: 0,5 dp (moitie de l'ancien espace avec la carte du compteur)
+        int mx = Math.round(dp(1f) * 1.6f);
+        p.setMargins(mx, dp(0.5f), mx, dp(1.5f));
         return p;
     }
 

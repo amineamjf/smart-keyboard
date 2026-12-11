@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 154 (Espacement touches)";
+    private static final String VERSION = "Version 155 (Espacement lateral)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
