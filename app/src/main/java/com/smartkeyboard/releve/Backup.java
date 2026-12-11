@@ -139,6 +139,7 @@ public final class Backup {
     /** Restaure une sauvegarde. Retourne un resume. Une copie de l'etat actuel est gardee avant. */
     public static String restore(Context c, InputStream in) throws Exception {
         final Context app = c.getApplicationContext();
+        AutoBackup.force(app);   // copie de l'etat actuel avant toute restauration
         HashMap<String, byte[]> parts = new HashMap<>();
         try (ZipInputStream zin = new ZipInputStream(in)) {
             ZipEntry e;

@@ -3831,7 +3831,7 @@ public class ScanService extends AccessibilityService {
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /** Ecriture en arriere-plan (plusieurs demandes rapprochees = une seule ecriture): ne bloque plus le clavier. */
-    public static void saveTable(android.content.Context c) {
+    public static void saveTable(final android.content.Context c) {
         final java.io.File f = new java.io.File(c.getApplicationContext().getFilesDir(), "table.tsv");
         if (!SAVE_PENDING.compareAndSet(false, true)) return;
         SAVER.execute(() -> {
@@ -3841,6 +3841,7 @@ public class ScanService extends AccessibilityService {
             }
             SAVE_PENDING.set(false);
             Meters.save(f);
+            AutoBackup.maybe(c);   // copie automatique dans Documents/Releve/Sauvegardes (survit a la desinstallation)
         });
     }
 

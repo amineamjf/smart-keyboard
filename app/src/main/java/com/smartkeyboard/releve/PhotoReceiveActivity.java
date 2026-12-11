@@ -170,6 +170,7 @@ public class PhotoReceiveActivity extends Activity {
             return;
         }
         if (cycle.compareTo(cur) <= 0) return;
+        AutoBackup.force(this);   // copie complete avant d'archiver et de vider le tableau
         try {
             java.io.File src = new java.io.File(getFilesDir(), "table.tsv");
             if (src.exists()) {
