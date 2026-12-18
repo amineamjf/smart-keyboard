@@ -40,6 +40,20 @@ public final class AutoBackup {
         run(c, true);
     }
 
+    /**
+     * Comme force(), mais attend la fin de la copie (60 s au plus). A appeler depuis un fil de travail, jamais depuis
+     * l'ecran. Sert a l'archivage manuel: la copie complete est terminee avant que le tableau ne soit vide.
+     */
+    public static void forceAndWait(Context c) {
+        run(c, true);
+        try {
+            java.util.concurrent.FutureTask<Boolean> barrier = new java.util.concurrent.FutureTask<>(() -> Boolean.TRUE);
+            EXEC.execute(barrier);   // un seul fil, ordre d'arrivee: ce jeton passe apres la copie
+            barrier.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void run(final Context ctx, final boolean force) {
         final Context c = ctx.getApplicationContext();
         if (Build.VERSION.SDK_INT < 29) return;

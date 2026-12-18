@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 156 (Colonne droite)";
+    private static final String VERSION = "Version 157 (Archivage de cycle)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
@@ -196,6 +196,36 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** Bouton "Archiver et commencer un nouveau relev\u00E9": confirmation puis archivage du cycle en cours. */
+    private void askArchiveCycle() {
+        if (Meters.ROWS.isEmpty()) {
+            Toast.makeText(this, "Le tableau est vide: rien \u00E0 archiver.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String cur = CycleArchive.currentCycle(this), nxt = CycleArchive.next(cur);
+        new AlertDialog.Builder(this)
+                .setTitle("Archiver le relev\u00E9 " + cur + " ?")
+                .setMessage(Meters.ROWS.size() + " compteurs (index, anomalies, notes et noms des photos) sont archiv\u00E9s. "
+                        + "Une copie compl\u00E8te du t\u00E9l\u00E9phone est faite avant. "
+                        + "Le tableau repart vide pour le cycle " + nxt + ". Les photos ne sont pas touch\u00E9es.")
+                .setPositiveButton("Archiver", (d, w) -> runArchiveCycle())
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void runArchiveCycle() {
+        Toast.makeText(this, "Archivage en cours\u2026", Toast.LENGTH_SHORT).show();
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            final String err = CycleArchive.archive(app);
+            runOnUiThread(() -> {
+                Toast.makeText(this, err == null ? "Relev\u00E9 archiv\u00E9. Nouveau cycle commenc\u00E9." : err,
+                        Toast.LENGTH_LONG).show();
+                refresh();
+            });
+        }).start();
+    }
+
     private void needService(Runnable r) {
         if (ScanService.instance == null) {
             Toast.makeText(this, "Service inactif: activez l'accessibilite", Toast.LENGTH_SHORT).show();
@@ -357,6 +387,7 @@ public class MainActivity extends Activity {
         c1.addView(pill("Importer un nouveau tableau", PALE, BLUE, this::pickFile));
         c1.addView(pill("Voir le tableau", PALE, BLUE, () ->
                 startActivity(new Intent(this, TableActivity.class))));
+        c1.addView(pill("Archiver et commencer un nouveau relev\u00E9", PALE, BLUE, this::askArchiveCycle));
         pg[4].addView(c1, lp(-1, -2, 12));
         setSide(c1);
 
