@@ -128,7 +128,7 @@ jobs:
 
   unit:
     runs-on: ubuntu-latest
-    if: contains(fromJSON('["rv2-bridge","v157-archive-cycle"]'), github.ref_name)
+    if: contains(fromJSON('["rv2-bridge","v157-archive-cycle","fix/align-rv2"]'), github.ref_name)
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
