@@ -766,6 +766,58 @@ public final class Meters {
         return new int[]{added, updated, conflicts};
     }
 
+    /**
+     * ALIGNEMENT SUR SMART RV2 (reference): apres cet appel, le « nouvel index » de chaque ligne est EXACTEMENT celui de RV2
+     * (vide si RV2 n'a pas de lecture, y compris pour une ligne absente de RV2). Ne touche ni photos, ni anomalies,
+     * ni annotations. Une ligne envoyee/simulee dont l'index change repasse a « pas encore vu ».
+     * Appeler seulement apres une copie de sauvegarde complete.
+     * @return {alignes (index pose ou modifie), vides (index supprime)}
+     */
+    public static synchronized int[] mirrorIdx(org.json.JSONArray items) {
+        java.util.HashMap<String, String> curBy = new java.util.HashMap<>(), curByContract = new java.util.HashMap<>();
+        java.util.HashMap<String, String> atBy = new java.util.HashMap<>(), atByContract = new java.util.HashMap<>();
+        for (int i = 0; i < items.length(); i++) {
+            org.json.JSONObject o = items.optJSONObject(i);
+            if (o == null) continue;
+            String meter = o.optString("meter", "").trim();
+            String cur = num(o.opt("current"));
+            String at = isoToLocal(o.optString("readAt", ""));
+            if (!meter.isEmpty()) {
+                curBy.put(key(meter), cur);
+                atBy.put(key(meter), at);
+            }
+            String ct = o.optString("contract", "").trim();
+            if (!ct.isEmpty()) {
+                curByContract.put(key(ct), cur);
+                atByContract.put(key(ct), at);
+            }
+        }
+        int aligned = 0, cleared = 0;
+        for (Row r : ROWS) {
+            String want = curBy.get(r.key), at = atBy.get(r.key);
+            if (want == null) {
+                String ct = !r.contrat.isEmpty() ? r.contrat : colValue(r, "CONTRAT*", "N CONTRAT*", "REF*");
+                if (ct != null && !ct.trim().isEmpty()) {
+                    want = curByContract.get(key(ct));
+                    at = atByContract.get(key(ct));
+                }
+            }
+            if (want == null) want = "";
+            String have = r.newIdx == null ? "" : r.newIdx.trim();
+            if (have.equals(want)) continue;
+            r.newIdx = want;
+            if (want.isEmpty()) {
+                r.readAt = "";
+                cleared++;
+            } else {
+                r.readAt = (at == null || at.isEmpty()) ? "?" : at;
+                aligned++;
+            }
+            if (r.status == SENT || r.status == SIM) r.status = NEW;
+        }
+        return new int[]{aligned, cleared};
+    }
+
     /** Cycle (YYYY-MM) d'une date ISO: a partir du jour 'cut' du mois on est dans le cycle de ce mois, avant dans celui du mois precedent. */
     public static String cycleOf(String iso, int cut) {
         try {

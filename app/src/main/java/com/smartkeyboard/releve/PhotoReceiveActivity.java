@@ -2,6 +2,7 @@ package com.smartkeyboard.releve;
 
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -85,6 +86,10 @@ public class PhotoReceiveActivity extends Activity {
             }
             byte[] raw = read(cd.getItemAt(0).getUri());
             org.json.JSONArray arr = new org.json.JSONArray(new String(raw, "UTF-8"));
+            if (in.getBooleanExtra("mirror", false)) {
+                mirrorFromRv2(arr);   // alignement complet sur RV2 (copie de sauvegarde d'abord), en arriere-plan
+                return;
+            }
             newCycleIfAny(in.getStringExtra("cycle"));
             int[] c = Meters.mergeRv2(arr);
             if (c[0] + c[1] > 0 || cycleChanged) ScanService.saveTable(this);
@@ -94,6 +99,42 @@ public class PhotoReceiveActivity extends Activity {
         }
         finish();
         overridePendingTransition(0, 0);
+    }
+
+    /**
+     * Smart RV2 = reference de l'inventaire en cours. 1) copie complete (Documents/Releve/Sauvegardes), 2) ajout des compteurs
+     * absents, 3) « nouvel index » de chaque ligne rendu identique a RV2 (vide si RV2 n'a pas de lecture).
+     * Refuse (sans rien modifier) si le tableau recu est manifestement incomplet.
+     */
+    private void mirrorFromRv2(final org.json.JSONArray arr) {
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            int added = 0, aligned = 0, cleared = 0;
+            boolean refused = false;
+            try {
+                ScanService.ensureLoaded(app);
+                if (arr.length() < 50 || arr.length() * 2 < Meters.ROWS.size()) {
+                    refused = true;
+                } else {
+                    AutoBackup.forceAndWait(app);
+                    int[] c = Meters.mergeRv2(arr);
+                    added = c[0];
+                    int[] m = Meters.mirrorIdx(arr);
+                    aligned = m[0];
+                    cleared = m[1];
+                    ScanService.saveTable(app);
+                }
+            } catch (Throwable ignored) {
+                refused = true;
+            }
+            final Intent res = new Intent().putExtra("count", refused ? -1 : arr.length()).putExtra("added", added)
+                    .putExtra("aligned", aligned).putExtra("cleared", cleared).putExtra("refused", refused);
+            runOnUiThread(() -> {
+                setResult(RESULT_OK, res);
+                finish();
+                overridePendingTransition(0, 0);
+            });
+        }, "mirror-rv2").start();
     }
 
     /** Date locale "dd/MM/yyyy HH:mm" -> ISO UTC (vide si inconnue). */
