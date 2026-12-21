@@ -112,6 +112,12 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
+            android:name=".PhotoGalleryActivity"
+            android:exported="false"
+            android:windowSoftInputMode="stateHidden|adjustPan"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <activity
             android:name=".PhotoViewerActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />

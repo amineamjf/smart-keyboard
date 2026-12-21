@@ -383,6 +383,9 @@ public class MainActivity extends Activity {
         c1.addView(row("\uD83D\uDCE5", "Photos de Smart RV2",
                 subText("Importer le ZIP export\u00E9 par Smart RV2 (dossier Photos)"), null, () ->
                         startActivity(new Intent(this, PhotoImportActivity.class))));
+        c1.addView(row("\uD83D\uDDBC", "Galerie photos",
+                subText("Parcourir, chercher (compteur / contrat), s\u00E9lectionner et envoyer"), null, () ->
+                        startActivity(new Intent(this, PhotoGalleryActivity.class))));
         c1.addView(row("\uD83D\uDCCB", "Tableau", subText("Excel / CSV de la tourn\u00E9e"), tabVal, this::pickFile));
         c1.addView(pill("Importer un nouveau tableau", PALE, BLUE, this::pickFile));
         c1.addView(pill("Voir le tableau", PALE, BLUE, () ->
