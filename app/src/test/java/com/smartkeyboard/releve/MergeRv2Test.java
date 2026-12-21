@@ -60,13 +60,13 @@ public class MergeRv2Test {
     }
 
     @Test
-    public void differentIndexIsReportedAsConflictNotOverwritten() throws Exception {
+    public void differentIndexIsCorrectedFromRv2() throws Exception {
         Meters.Row a = row("C1", "10");
         a.newIdx = "12";
         int[] c = Meters.mergeRv2(new JSONArray().put(item("C1", "13", "")));
         assertEquals(1, c[2]);
-        assertEquals("12", a.newIdx);
-        assertTrue(a.note.contains("conflit RV2: 13"));
+        assertEquals("13", a.newIdx);
+        assertTrue(a.note.contains("corrige d'apres RV2 (avant: 12)"));
     }
 
     @Test

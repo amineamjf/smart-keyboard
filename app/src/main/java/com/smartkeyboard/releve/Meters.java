@@ -670,6 +670,18 @@ public final class Meters {
         }
     }
 
+    /** Egalite d'index: texte identique, ou meme valeur numerique ("10" = "10.0"). */
+    private static boolean sameNum(String a, String b) {
+        a = a == null ? "" : a.trim();
+        b = b == null ? "" : b.trim();
+        if (a.equals(b)) return true;
+        try {
+            return !a.isEmpty() && !b.isEmpty() && Double.parseDouble(a.replace(',', '.')) == Double.parseDouble(b.replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     private static String num(Object o) {
         if (o == null || org.json.JSONObject.NULL.equals(o)) return "";
         String v = String.valueOf(o).trim();
@@ -741,6 +753,12 @@ public final class Meters {
                 if (r.address.isEmpty() && !addr.isEmpty() && addressOf(r).isEmpty()) { r.address = addr; ch = true; }
                 if (r.tournee.isEmpty() && !tour.isEmpty() && tourneeOf(r).isEmpty()) { r.tournee = tour; ch = true; }
                 if (r.oldIdx.isEmpty() && !prev.isEmpty()) { r.oldIdx = prev; ch = true; }
+                else if (r.status != SENT && !prev.isEmpty() && !sameNum(r.oldIdx, prev)) {
+                    // Smart RV2 = reference : l'ancien index corrige dans RV2 s'impose ici aussi (trace dans la note).
+                    String tg = "ancien index corrige d'apres RV2 (avant: " + r.oldIdx.trim() + ")";
+                    r.note = (r.note.isEmpty() ? "" : r.note + " | ") + tg;
+                    r.oldIdx = prev; ch = true; conflicts++;
+                }
                 if (r.status != SENT) {
                     if (!cur.isEmpty()) {
                         if (r.newIdx.isEmpty()) {
@@ -749,15 +767,24 @@ public final class Meters {
                             if (!noAnomaly(an) && noAnomaly(r.anomaly)) r.anomaly = an;
                             if (!noAnnotation(ann) && noAnnotation(r.annotation)) r.annotation = ann;
                             ch = true;
-                        } else if (!r.newIdx.trim().equals(cur)) {
-                            String tag = "conflit RV2: " + cur;
-                            if (!r.note.contains(tag)) {
-                                r.note = (r.note.isEmpty() ? "" : r.note + " | ") + tag;
-                                ch = true;
-                            }
+                        } else if (!sameNum(r.newIdx, cur)) {
+                            // Smart RV2 = reference de l'inventaire : sa valeur remplace celle d'ici (trace dans la note).
+                            r.note = (r.note.isEmpty() ? "" : r.note + " | ") + "corrige d'apres RV2 (avant: " + r.newIdx.trim() + ")";
+                            r.newIdx = cur;
+                            r.readAt = at.isEmpty() ? "?" : at;
+                            if (r.status == SIM) r.status = NEW;
+                            ch = true;
                             conflicts++;
                         }
                     }
+                } else if (!cur.isEmpty() && !sameNum(r.newIdx, cur)) {
+                    // Ligne deja envoyee a l'application d'origine : on ne la modifie pas, mais on le signale.
+                    String tag = "RV2 different: " + cur;
+                    if (!r.note.contains(tag)) {
+                        r.note = (r.note.isEmpty() ? "" : r.note + " | ") + tag;
+                        ch = true;
+                    }
+                    conflicts++;
                 }
                 if (ch) updated++;
             } catch (Throwable ignored) {
