@@ -1413,10 +1413,10 @@ public class TableActivity extends Activity {
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(dp(14), dp(14), dp(14), dp(14));
-        String[] names = {"Importer", "Exporter", "Anomalies", "Voix", "Sauvegarde", "Partager"};
-        int[] icons = {IconView.DOWN, IconView.UP, IconView.SEARCH, IconView.MIC, IconView.SAVE, IconView.SHARE};
+        String[] names = {"Importer", "Exporter", "Anomalies", "Voix", "Sauvegarde", "Partager", "Galerie", "Photos RV2"};
+        int[] icons = {IconView.DOWN, IconView.UP, IconView.SEARCH, IconView.MIC, IconView.SAVE, IconView.SHARE, IconView.FILE, IconView.DOWN};
         String[] subs = {"Tableau, journal", "Rapports Excel / CSV", "V\u00E9rifier, corriger", "Hors ligne, laboratoire",
-                "Sauvegarder, restaurer", "Gmail, Drive, WhatsApp"};
+                "Sauvegarder, restaurer", "Gmail, Drive, WhatsApp", "Voir, chercher, envoyer", "Importer le ZIP"};
         for (int i = 0; i < names.length; i += 2) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1440,7 +1440,15 @@ public class TableActivity extends Activity {
                 TextView st = label(subs[idx], 11, 0xFF5B6784, false);
                 st.setGravity(android.view.Gravity.CENTER);
                 t.addView(st, new LinearLayout.LayoutParams(-1, -2));
-                t.setOnClickListener(v -> showToolGroup(idx));
+                t.setOnClickListener(v -> {
+                    if (idx == 6) {
+                        d.dismiss();
+                        startActivity(new Intent(this, PhotoGalleryActivity.class));
+                    } else if (idx == 7) {
+                        d.dismiss();
+                        startActivity(new Intent(this, PhotoImportActivity.class));
+                    } else showToolGroup(idx);
+                });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(132), 1f);
                 lp.setMargins(dp(5), dp(5), dp(5), dp(5));
                 row.addView(t, lp);

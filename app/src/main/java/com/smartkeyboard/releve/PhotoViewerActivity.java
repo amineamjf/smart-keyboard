@@ -360,7 +360,7 @@ public class PhotoViewerActivity extends Activity {
     }
 
     private void applyStamp(String name, String when, String an) {
-        boolean ok = PhotoStamp.restamp(this, uris.get(cur), row, when, an);
+        boolean ok = PhotoStamp.restamp(this, uris.get(cur), name, row, when, an);
         Toast.makeText(this, ok ? "Photo mise \u00E0 jour" : "Mise \u00E0 jour impossible", Toast.LENGTH_SHORT).show();
         load();
     }

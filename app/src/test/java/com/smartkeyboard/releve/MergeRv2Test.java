@@ -49,14 +49,15 @@ public class MergeRv2Test {
     }
 
     @Test
-    public void fillsEmptyIndexButNeverTouchesSentRows() throws Exception {
+    public void fillsEmptyIndexAndCorrectsSentRows() throws Exception {
         Meters.Row a = row("B1", "10");
         Meters.Row s = row("B2", "20");
         s.status = Meters.SENT;
         s.newIdx = "25";
         Meters.mergeRv2(new JSONArray().put(item("B1", "15", "")).put(item("B2", "99", "")));
         assertEquals("15", a.newIdx);
-        assertEquals("25", s.newIdx);
+        assertEquals("99", s.newIdx);
+        assertEquals(Meters.NEW, s.status);
     }
 
     @Test

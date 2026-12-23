@@ -753,7 +753,7 @@ public final class Meters {
                 if (r.address.isEmpty() && !addr.isEmpty() && addressOf(r).isEmpty()) { r.address = addr; ch = true; }
                 if (r.tournee.isEmpty() && !tour.isEmpty() && tourneeOf(r).isEmpty()) { r.tournee = tour; ch = true; }
                 if (r.oldIdx.isEmpty() && !prev.isEmpty()) { r.oldIdx = prev; ch = true; }
-                else if (r.status != SENT && !prev.isEmpty() && !sameNum(r.oldIdx, prev)) {
+                else if (!prev.isEmpty() && !sameNum(r.oldIdx, prev)) {
                     // Smart RV2 = reference : l'ancien index corrige dans RV2 s'impose ici aussi (trace dans la note).
                     String tg = "ancien index corrige d'apres RV2 (avant: " + r.oldIdx.trim() + ")";
                     r.note = (r.note.isEmpty() ? "" : r.note + " | ") + tg;
@@ -778,12 +778,12 @@ public final class Meters {
                         }
                     }
                 } else if (!cur.isEmpty() && !sameNum(r.newIdx, cur)) {
-                    // Ligne deja envoyee a l'application d'origine : on ne la modifie pas, mais on le signale.
-                    String tag = "RV2 different: " + cur;
-                    if (!r.note.contains(tag)) {
-                        r.note = (r.note.isEmpty() ? "" : r.note + " | ") + tag;
-                        ch = true;
-                    }
+                    // Ligne deja envoyee mais fausse par rapport a RV2 (reference): corrigee et remise "a renvoyer".
+                    r.note = (r.note.isEmpty() ? "" : r.note + " | ") + "deja envoye (avant: " + r.newIdx.trim() + ") - corrige d'apres RV2, a renvoyer";
+                    r.newIdx = cur;
+                    r.readAt = at.isEmpty() ? "?" : at;
+                    r.status = NEW;
+                    ch = true;
                     conflicts++;
                 }
                 if (ch) updated++;

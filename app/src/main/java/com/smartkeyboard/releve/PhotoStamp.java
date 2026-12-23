@@ -66,19 +66,29 @@ final class PhotoStamp {
 
     /** Dessine un nouveau bandeau opaque par-dessus l'ancien (assez haut pour le recouvrir entierement). */
     static boolean restamp(Context ctx, Uri uri, Meters.Row r, String when, String anomaly) {
-        return stamp(ctx, uri, r, when, anomaly, false);
+        return stamp(ctx, uri, uri, r, when, anomaly, false);
+    }
+
+    /** Preferred: repart de la copie propre (sans bandeau) quand elle existe -> un seul bandeau, jamais de texte sur texte. */
+    static boolean restamp(Context ctx, Uri uri, String name, Meters.Row r, String when, String anomaly) {
+        try {
+            java.io.File f = CleanPhotos.file(ctx, name);
+            if (f.isFile() && f.length() > 0) return stamp(ctx, uri, Uri.fromFile(f), r, when, anomaly, true);
+        } catch (Throwable ignored) {
+        }
+        return stamp(ctx, uri, uri, r, when, anomaly, false);
     }
 
     /** Premier bandeau sur une photo propre (sans recouvrir d'ancien bandeau). */
     static boolean stampFresh(Context ctx, Uri uri, Meters.Row r, String when, String anomaly) {
-        return stamp(ctx, uri, r, when, anomaly, true);
+        return stamp(ctx, uri, uri, r, when, anomaly, true);
     }
 
-    private static boolean stamp(Context ctx, Uri uri, Meters.Row r, String when, String anomaly, boolean fresh) {
+    private static boolean stamp(Context ctx, Uri uri, Uri srcUri, Meters.Row r, String when, String anomaly, boolean fresh) {
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
-            try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            try (InputStream in = ctx.getContentResolver().openInputStream(srcUri)) {
                 BitmapFactory.decodeStream(in, null, o);
             }
             int big = Math.max(o.outWidth, o.outHeight), sample = 1;
@@ -86,7 +96,7 @@ final class PhotoStamp {
             o = new BitmapFactory.Options();
             o.inSampleSize = sample;
             Bitmap src;
-            try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            try (InputStream in = ctx.getContentResolver().openInputStream(srcUri)) {
                 src = BitmapFactory.decodeStream(in, null, o);
             }
             if (src == null) return false;
@@ -130,7 +140,7 @@ final class PhotoStamp {
                 total += x * 1.28f;
             }
             float coverTop = fresh ? Math.max(0, h - total - pad * 1.2f) : Math.max(0, h - maxTotal - pad * 1.2f);
-            int bandCol = fresh ? 0x6610141C : 0xB010141C;
+            int bandCol = fresh ? 0x6610141C : 0xF210141C;
             Canvas c = new Canvas(out);
             Paint solid = new Paint();
             solid.setColor(bandCol);
