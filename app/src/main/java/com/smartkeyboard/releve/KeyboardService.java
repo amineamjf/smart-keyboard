@@ -2412,6 +2412,21 @@ public class KeyboardService extends InputMethodService {
                 ScanService.saveCfg(this);
                 again.run();
             });
+            pg.card(OptUi.CLOCK, ScanService.earlyOn ? OptUi.AMBER : OptUi.GREEN, "Compteur trop t\u00F4t",
+                    ScanService.earlyOn ? "SAUT\u00C9 si moins de " + ScanService.earlyMin + " jours \u2022 toucher"
+                            : "AUTOMATIS\u00C9 quand m\u00EAme \u2022 toucher", -1, () -> {
+                ScanService.earlyOn = !ScanService.earlyOn;
+                ScanService.saveCfg(this);
+                again.run();
+            });
+            if (ScanService.earlyOn) {
+                pg.card(OptUi.CLOCK, OptUi.AMBER, "Minimum de jours: " + ScanService.earlyMin,
+                        "toucher pour changer (25 \u00E0 30)", -1, () -> {
+                    ScanService.earlyMin = ScanService.earlyMin >= 30 ? 25 : ScanService.earlyMin + 1;
+                    ScanService.saveCfg(this);
+                    again.run();
+                });
+            }
             final java.util.TreeMap<String, String> anoms = new java.util.TreeMap<>();
             for (Meters.Row r : Meters.ROWS) {
                 if (!Meters.noAnomaly(r.anomaly) && anoms.size() < 12) anoms.put(Meters.norm(r.anomaly), r.anomaly);

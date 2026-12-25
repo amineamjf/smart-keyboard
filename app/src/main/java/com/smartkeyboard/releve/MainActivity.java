@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 157 (Archivage de cycle)";
+    private static final String VERSION = "Version 158 (Compteurs trop t\u00F4t sautes)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;

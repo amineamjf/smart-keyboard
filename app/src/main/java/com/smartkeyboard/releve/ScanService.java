@@ -3672,6 +3672,11 @@ public class ScanService extends AccessibilityService {
     public static final java.util.Set<String> SKIP_ANOMS =
             java.util.Collections.synchronizedSet(new java.util.TreeSet<String>());
     public static final String SKIP_TAG = "SAUTE AUTO: ";
+    /** Marque des compteurs sautes parce que leur nombre de jours est inferieur au minimum. */
+    public static final String EARLY_TAG = SKIP_TAG + "TROP TOT: ";
+    /** true: l'auto saute les compteurs dont le nombre de jours est inferieur a earlyMin. */
+    public static boolean earlyOn = true;
+    public static int earlyMin = EarlyRule.MIN_DEFAULT;
     public static int photoMode = 0;       // 0 = photo auto, 1 = sauter, 2 = arreter
     public static long maxJump = 0;        // seuil FIXE facultatif (0 = desactive): le seuil intelligent par compteur est la regle
     /** Plafond d'arret (m3): au-dela d'une hausse de ce montant l'automatisation s'arrete sur le compteur;
@@ -3722,6 +3727,7 @@ public class ScanService extends AccessibilityService {
     }
     private int aSent = 0;
     private int aSkipped = 0;
+    private int aEarly = 0, aLate = 0;
     private Meters.Row aRow = null;
     private String aId = "";
     private String aValue = "";
@@ -3740,6 +3746,8 @@ public class ScanService extends AccessibilityService {
                     c.getSharedPreferences("cfg", android.content.Context.MODE_PRIVATE);
             photoMode = sp.getInt("photoMode", 0);
             skipHigh = sp.getBoolean("skipHigh", true);
+            earlyOn = sp.getBoolean("earlyOn", true);
+            earlyMin = sp.getInt("earlyMin", EarlyRule.MIN_DEFAULT);
             SKIP_ANOMS.clear();
             for (String t : sp.getString("skipAnoms", "").split("\u0001")) {
                 if (!t.isEmpty()) SKIP_ANOMS.add(t);
@@ -3793,6 +3801,7 @@ public class ScanService extends AccessibilityService {
 
     /** Compteurs que l'auto a sautes (avec la raison dans la note). */
     public static boolean isSkipped(Meters.Row r) {
+        if (r.note != null && r.note.contains(EARLY_TAG) && r.status == Meters.NEW) return true;   // trop tot: reste "Non vu"
         return r.note != null && r.note.contains(SKIP_TAG) && r.status != Meters.SENT
                 && (r.status == Meters.PHOTO || r.status == Meters.SUSPECT || r.status == Meters.NODATA
                 || r.status == Meters.UNKNOWN || r.status == Meters.ERROR);
@@ -3822,6 +3831,7 @@ public class ScanService extends AccessibilityService {
                 .putInt("photoMode", photoMode).putLong("maxJump3", maxJump)
                 .putLong("maxDrop", maxDrop).putLong("ceiling60", ceiling).putInt("smartX", Smart.factorX10)
                 .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh)
+                .putBoolean("earlyOn", earlyOn).putInt("earlyMin", earlyMin)
                 .putBoolean("smartOn", Smart.on).putInt("smartWin", Smart.win).putInt("smartHist", Smart.minHist)
                 .putString("skipAnoms", skipAnomsString()).apply();
     }
@@ -3880,6 +3890,8 @@ public class ScanService extends AccessibilityService {
         aSeen.clear();
         aSent = 0;
         aSkipped = 0;
+        aEarly = 0;
+        aLate = 0;
         aWaitSubmit = false;
         closureFlow = false;
         t0 = SystemClock.uptimeMillis();
@@ -3902,7 +3914,9 @@ public class ScanService extends AccessibilityService {
         if (was) {
             int sus = Meters.count(Meters.SUSPECT);
             log("AUTO termine: envoyes=" + aSent + ", sautes=" + aSkipped + ", suspects=" + sus);
-            toast("AUTO termine: " + aSent + " envoyes, " + sus + " suspects a controler");
+            toast("AUTO termine: " + aSent + " envoyes, " + sus + " suspects a controler"
+                    + (aEarly > 0 ? ", " + aEarly + " trop tot (< " + earlyMin + " j), voir Sautes" : "")
+                    + (aLate > 0 ? ", " + aLate + " en retard saisis" : ""));
         }
     }
 
@@ -4188,6 +4202,24 @@ public class ScanService extends AccessibilityService {
             log("[" + id + "] pas suspect, saute");
             aSwipe();
             return;
+        }
+        if (earlyOn && !aForce && !aSingle) {
+            // nombre de jours affiche par l'application d'origine (carre a droite de "J'ai fini"); inconnu = on lit comme avant
+            int dd = readDays(root);
+            if (EarlyRule.isEarly(dd, earlyMin)) {
+                r.note = (r.warn.isEmpty() ? "" : "\u26A0 " + r.warn + " | ") + SKIP_TAG
+                        + EarlyRule.reason(dd, earlyMin, System.currentTimeMillis());
+                saveTable(this);
+                aEarly++;
+                log("[" + id + "] " + r.note);
+                aSwipe();
+                return;
+            }
+            if (r.note != null && r.note.contains(EARLY_TAG)) r.note = "";   // le minimum est atteint: on lit
+            if (EarlyRule.isLate(dd)) {
+                aLate++;
+                log("[" + id + "] en retard: " + dd + " j, saisi quand meme");
+            }
         }
         boolean hasAnom = !Meters.noAnomaly(r.anomaly);
         boolean hasAnnot = !Meters.noAnnotation(r.annotation);
@@ -4671,6 +4703,42 @@ public class ScanService extends AccessibilityService {
         WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         wm.getDefaultDisplay().getRealMetrics(d);
         return d;
+    }
+
+    /**
+     * Nombre de jours depuis la derniere lecture: nombre seul dans le carre colore situe a droite de "J'ai fini",
+     * sur la meme ligne. Renvoie -1 si on ne le trouve pas (rien n'est alors saute).
+     */
+    private int readDays(AccessibilityNodeInfo root) {
+        try {
+            AccessibilityNodeInfo fini = findText(root, "fini", 0);
+            if (fini == null) return -1;
+            Rect fb = new Rect();
+            fini.getBoundsInScreen(fb);
+            if (fb.width() <= 0) return -1;
+            int[] best = {-1, Integer.MAX_VALUE};
+            scanDays(root, fb, best, 0);
+            return best[0] >= 0 && best[0] <= 400 ? best[0] : -1;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    private void scanDays(AccessibilityNodeInfo n, Rect fb, int[] best, int depth) {
+        if (n == null || depth > 30) return;
+        CharSequence t = n.getText();
+        if (t != null && n.isVisibleToUser()) {
+            String s = t.toString().trim();
+            if (s.matches("\\d{1,3}")) {
+                Rect r = new Rect();
+                n.getBoundsInScreen(r);
+                if (r.left >= fb.right - 4 && r.centerY() >= fb.top && r.centerY() <= fb.bottom && r.left < best[1]) {
+                    best[0] = Integer.parseInt(s);
+                    best[1] = r.left;
+                }
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) scanDays(n.getChild(i), fb, best, depth + 1);
     }
 
     private String readMeterId(AccessibilityNodeInfo root) {
