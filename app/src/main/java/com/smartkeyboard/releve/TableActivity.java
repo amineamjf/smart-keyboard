@@ -1712,6 +1712,8 @@ public class TableActivity extends Activity {
         lv.setOnItemClickListener((parent, view, pos, id) -> edit(shown.get(pos)));
         root.addView(lv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        int f0 = getIntent().getIntExtra("filter", -1);
+        if (f0 >= 0) filter = f0;
         setContentView(root);
         if (getIntent() != null && getIntent().getBooleanExtra("pickTournee", false)) {
             root.post(this::pickTournees);

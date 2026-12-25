@@ -291,6 +291,32 @@ public class ScanService extends AccessibilityService {
     // ---------- Aller a un compteur du tableau (alerte du bandeau) ----------
 
     private String gotoKey = null;
+    /** A executer (apres 0,7 s) quand le compteur demande est affiche; annule si la recherche echoue ou est arretee. */
+    private Runnable afterGoto = null;
+
+    private void gotoSucceeded() {
+        Runnable r = afterGoto;
+        afterGoto = null;
+        if (r != null) handler.postDelayed(r, 700);
+    }
+
+    /**
+     * Bouton "Continuer": va au prochain compteur a faire (apres le dernier saisi) dans l'application d'origine,
+     * puis, si demande, lance l'automatique a partir de la. Renvoie un message (vide si tout va bien).
+     */
+    public String continueFromHere(final boolean autoStartAfter) {
+        if (autoRunning || busy) return "Une automatisation est deja en cours";
+        Meters.Row nxt = ResumePoint.next(Meters.ROWS, lastRow());
+        if (nxt == null) return "Rien \u00E0 reprendre: tous les compteurs sont trait\u00E9s";
+        afterGoto = autoStartAfter ? new Runnable() {
+            @Override
+            public void run() {
+                startAuto(false);
+            }
+        } : null;
+        gotoMeter(nxt.key);
+        return "";
+    }
 
     // ---------- Suivre l'ordre de la base / deplacer un compteur ----------
 
@@ -789,6 +815,7 @@ public class ScanService extends AccessibilityService {
                 gotoKey = null;
                 gotoPhase = 0;
                 refreshStrip();
+                gotoSucceeded();
                 return;
             }
             log("ALLER: glissade sans effet (ecran " + id + "), recherche");
@@ -883,6 +910,7 @@ public class ScanService extends AccessibilityService {
             return;
         }
         final String failedKey = gotoKey;
+        afterGoto = null;
         toast("Compteur " + gotoKey + ": " + why);
         following = false;
         gotoKey = null;
@@ -1036,6 +1064,7 @@ public class ScanService extends AccessibilityService {
                     gotoKey = null;
                     gotoPhase = 0;
                     refreshStrip();
+                    gotoSucceeded();
                     return;
                 }
                 if (now - gotoT > 4000) {
@@ -1084,6 +1113,7 @@ public class ScanService extends AccessibilityService {
         todoPhase = 0;
         following = false;
         gotoKey = null;
+        afterGoto = null;
         photoPhase = 0;
         busy = false;
         log("STOP demande");

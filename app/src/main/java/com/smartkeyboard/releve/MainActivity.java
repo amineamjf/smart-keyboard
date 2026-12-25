@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 158 (Compteurs trop t\u00F4t sautes)";
+    private static final String VERSION = "Version 159 (Ou en suis-je)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
@@ -196,6 +196,86 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    private TextView resumeTxt;
+
+    private String lastEnteredKey() {
+        try {
+            return getSharedPreferences("cfg", MODE_PRIVATE).getString("lastEnteredKey", "");
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String shortName(Meters.Row r) {
+        String n = r.client == null ? "" : r.client.trim();
+        return (n.isEmpty() ? "" : n + " ") + "(" + r.key + ")";
+    }
+
+    /** Texte de la carte "O\u00F9 j'en suis": restants, dernier compteur saisi, prochain \u00E0 faire. */
+    private void updateResume() {
+        if (resumeTxt == null) return;
+        try {
+            int[] c = ResumePoint.counts(Meters.ROWS);
+            String k = lastEnteredKey();
+            Meters.Row last = k.isEmpty() ? null : Meters.find(k);
+            Meters.Row nxt = ResumePoint.next(Meters.ROWS, last);
+            StringBuilder sb = new StringBuilder();
+            sb.append("Reste ").append(c[2]).append(" sur ").append(c[0]).append(" compteurs");
+            if (c[3] > 0) sb.append(" (dont ").append(c[3]).append(" trop t\u00F4t)");
+            if (last != null) {
+                sb.append("\nDernier saisi: ").append(shortName(last));
+                String t = last.readAt == null ? "" : last.readAt;
+                if (t.length() >= 16 && t.charAt(2) == '/') sb.append(" \u00E0 ").append(t, 11, 16);
+            }
+            sb.append(nxt != null ? "\nProchain: " + shortName(nxt) : "\nTout est trait\u00E9");
+            resumeTxt.setText(sb.toString());
+        } catch (Throwable t) {
+            resumeTxt.setText("");
+        }
+    }
+
+    /** Bouton "Continuer au prochain": confirmation, ouvre l'application d'origine sur le prochain compteur. */
+    private void askContinue() {
+        final Meters.Row nxt = ResumePoint.next(Meters.ROWS,
+                lastEnteredKey().isEmpty() ? null : Meters.find(lastEnteredKey()));
+        if (nxt == null) {
+            Toast.makeText(this, "Rien \u00E0 reprendre: tous les compteurs sont trait\u00E9s", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int[] c = ResumePoint.counts(Meters.ROWS);
+        new AlertDialog.Builder(this)
+                .setTitle("Continuer au prochain compteur ?")
+                .setMessage("Il reste " + c[2] + " compteurs. Premier: " + shortName(nxt)
+                        + ". L'application d'origine s'ouvre sur ce compteur.")
+                .setPositiveButton("Aller et automatiser", (d, w) -> runContinue(true))
+                .setNeutralButton("Aller seulement", (d, w) -> runContinue(false))
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void runContinue(final boolean auto) {
+        needService(() -> {
+            try {
+                Intent li = getPackageManager().getLaunchIntentForPackage("com.somei.smartmobility.srmrsk");
+                if (li == null) {
+                    Toast.makeText(this, "Application d'origine introuvable", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(li);
+            } catch (Throwable t) {
+                Toast.makeText(this, "Impossible d'ouvrir l'application d'origine", Toast.LENGTH_LONG).show();
+                return;
+            }
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                ScanService sv = ScanService.instance;
+                if (sv == null) return;
+                String msg = sv.continueFromHere(auto);
+                if (!msg.isEmpty()) Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            }, 1800);
+        });
+    }
+
     /** Bouton "Archiver et commencer un nouveau relev\u00E9": confirmation puis archivage du cycle en cours. */
     private void askArchiveCycle() {
         if (Meters.ROWS.isEmpty()) {
@@ -336,6 +416,34 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tlp = lp(-1, -2, 0);
         tlp.setMargins(dp(14), dp(14), dp(14), 0);
         pg[0].addView(tiles, tlp);
+
+        // ou j'en suis: restants, dernier saisi, prochain, et bouton pour continuer
+        LinearLayout where = new LinearLayout(this);
+        where.setOrientation(LinearLayout.VERTICAL);
+        where.setPadding(dp(16), dp(14), dp(16), dp(14));
+        android.graphics.drawable.GradientDrawable whBg = shape(0xFFFFFFFF, 22);
+        whBg.setStroke(dp(1), 0xFFE3E8F2);
+        where.setBackground(whBg);
+        where.addView(tv("O\u00F9 j'en suis", 14, 0xFF5B6784, true));
+        resumeTxt = tv("", 14, 0xFF0B1B3F, false);
+        resumeTxt.setPadding(0, dp(8), 0, dp(10));
+        where.addView(resumeTxt);
+        LinearLayout whRow = new LinearLayout(this);
+        whRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView whGo = outlineBtn("Continuer au prochain", 0xFF1E4FD8, 0xFFC9D4EE, this::askContinue);
+        TextView whList = outlineBtn("Voir les restants", 0xFF12286B, 0xFFC9D4EE, () -> {
+            Intent ti = new Intent(this, TableActivity.class);
+            ti.putExtra("filter", 4);   // F_NEW: Non vus
+            startActivity(ti);
+        });
+        whRow.addView(whGo, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        LinearLayout.LayoutParams whl = new LinearLayout.LayoutParams(0, dp(52), 1f);
+        whl.leftMargin = dp(10);
+        whRow.addView(whList, whl);
+        where.addView(whRow);
+        LinearLayout.LayoutParams whLp = lp(-1, -2, 0);
+        whLp.setMargins(dp(14), dp(14), dp(14), 0);
+        pg[0].addView(where, whLp);
 
         // actions
         TextView go = tv("\u25B6  Reprendre la lecture", 16, 0xFFFFFFFF, true);
@@ -998,6 +1106,7 @@ public class MainActivity extends Activity {
         chipRows.setText(Meters.ROWS.size() + " compteurs");
         int tot = Meters.ROWS.size(), sentN = Meters.count(Meters.SENT);
         heroNum.setText(sentN + " / " + tot + " envoy\u00E9s");
+        updateResume();
         heroBar.setProgress(tot == 0 ? 0 : (int) (1000L * sentN / tot));
         pctPill.setText((tot == 0 ? 0 : (int) (100L * sentN / tot)) + " %");
         tLus.setText(String.valueOf(sentN));
