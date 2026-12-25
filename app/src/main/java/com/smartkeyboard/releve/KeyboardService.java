@@ -561,14 +561,16 @@ public class KeyboardService extends InputMethodService {
         cCam.setGravity(Gravity.CENTER);
         GradientDrawable cg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xFFFFA726, 0xFFF57C00});
-        cg.setCornerRadius(dp(22));
+        cg.setCornerRadius(dp(15));
         cCam.setBackground(cg);
-        cCam.addView(new OptUi.Icon(this, OptUi.CAMERA, 0xFFFFFFFF), new LinearLayout.LayoutParams(dp(26), dp(26)));
+        cCam.addView(new OptUi.Icon(this, OptUi.CAMERA, 0xFFFFFFFF), new LinearLayout.LayoutParams(dp(18), dp(18)));
         cCam.setOnClickListener(v -> {
             if (ScanService.instance != null) ScanService.instance.openCameraNow();
         });
-        LinearLayout.LayoutParams clp = lpT(mm(12), ViewGroup.LayoutParams.MATCH_PARENT, 0f);
-        clp.leftMargin = dp(4);
+        // petite icone ronde tout a droite: ne prend presque pas de place au numero du compteur
+        LinearLayout.LayoutParams clp = lpT(dp(30), dp(30), 0f);
+        clp.leftMargin = dp(3);
+        clp.gravity = Gravity.CENTER_VERTICAL;
         strip.addView(cCam, clp);
         cCam.setVisibility(View.GONE);
         btnFloat = null;

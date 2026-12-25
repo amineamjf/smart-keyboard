@@ -3705,7 +3705,7 @@ public class ScanService extends AccessibilityService {
     /** Marque des compteurs sautes parce que leur nombre de jours est inferieur au minimum. */
     public static final String EARLY_TAG = SKIP_TAG + "TROP TOT: ";
     /** true: l'auto saute les compteurs dont le nombre de jours est inferieur a earlyMin. */
-    public static boolean earlyOn = true;
+    public static boolean earlyOn = false;
     public static int earlyMin = EarlyRule.MIN_DEFAULT;
     public static int photoMode = 0;       // 0 = photo auto, 1 = sauter, 2 = arreter
     public static long maxJump = 0;        // seuil FIXE facultatif (0 = desactive): le seuil intelligent par compteur est la regle
@@ -3776,7 +3776,7 @@ public class ScanService extends AccessibilityService {
                     c.getSharedPreferences("cfg", android.content.Context.MODE_PRIVATE);
             photoMode = sp.getInt("photoMode", 0);
             skipHigh = sp.getBoolean("skipHigh", true);
-            earlyOn = sp.getBoolean("earlyOn", true);
+            earlyOn = sp.getBoolean("earlyOn2", false);
             earlyMin = sp.getInt("earlyMin", EarlyRule.MIN_DEFAULT);
             SKIP_ANOMS.clear();
             for (String t : sp.getString("skipAnoms", "").split("\u0001")) {
@@ -3861,7 +3861,7 @@ public class ScanService extends AccessibilityService {
                 .putInt("photoMode", photoMode).putLong("maxJump3", maxJump)
                 .putLong("maxDrop", maxDrop).putLong("ceiling60", ceiling).putInt("smartX", Smart.factorX10)
                 .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh)
-                .putBoolean("earlyOn", earlyOn).putInt("earlyMin", earlyMin)
+                .putBoolean("earlyOn2", earlyOn).putInt("earlyMin", earlyMin)
                 .putBoolean("smartOn", Smart.on).putInt("smartWin", Smart.win).putInt("smartHist", Smart.minHist)
                 .putString("skipAnoms", skipAnomsString()).apply();
     }
