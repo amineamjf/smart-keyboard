@@ -100,9 +100,17 @@ public class PhotoReceiveActivity extends Activity {
                 overridePendingTransition(0, 0);
                 return;
             }
-            newCycleIfAny(rvCycle);
+            int cycleResult = newCycleIfAny(rvCycle);
+            if (cycleResult == CYCLE_FAILED) {
+                setResult(RESULT_OK, new Intent().putExtra("added", 0).putExtra("updated", 0)
+                        .putExtra("conflicts", 0).putExtra("count", arr.length())
+                        .putExtra("archive_failed", true));
+                finish();
+                overridePendingTransition(0, 0);
+                return;
+            }
             int[] c = Meters.mergeRv2(arr);
-            int placed = Placements.applyAll(this);   // les compteurs places a la main reprennent leur place
+            int placed = Placements.applyAll(this);
             if (c[0] + c[1] > 0 || cycleChanged || placed > 0) ScanService.saveTable(this);
             setResult(RESULT_OK, new Intent().putExtra("added", c[0]).putExtra("updated", c[1])
                     .putExtra("conflicts", c[2]).putExtra("count", arr.length()));
@@ -213,36 +221,85 @@ public class PhotoReceiveActivity extends Activity {
      * le tableau en cours est archive tel quel (files/archive/table_AAAA-MM.tsv) puis remplace par celui du nouveau cycle.
      * Le tout premier cycle connu est seulement memorise, sans rien archiver ni effacer.
      */
-    private void newCycleIfAny(String cycle) {
+    private static final int CYCLE_UNCHANGED = 0;
+    private static final int CYCLE_CHANGED = 1;
+    private static final int CYCLE_FAILED = -1;
+
+    private int newCycleIfAny(String cycle) {
         cycleChanged = false;
-        if (cycle == null || cycle.length() != 7) return;
+        if (cycle == null || !cycle.matches("\\d{4}-\\d{2}")) return CYCLE_UNCHANGED;
         android.content.SharedPreferences sp = getSharedPreferences("cycle", MODE_PRIVATE);
         String cur = sp.getString("cur", "");
         if (cur.isEmpty()) {
-            sp.edit().putString("cur", cycle).apply();
-            return;
+            return sp.edit().putString("cur", cycle).commit() ? CYCLE_UNCHANGED : CYCLE_FAILED;
         }
-        if (cycle.compareTo(cur) <= 0) return;
-        AutoBackup.force(this);   // copie complete avant d'archiver et de vider le tableau
+        if (cycle.compareTo(cur) <= 0) return CYCLE_UNCHANGED;
         try {
+            // Vider d'abord la file des sauvegardes differees et persister la memoire courante.
+            if (!ScanService.saveTableAndWait(this)) return CYCLE_FAILED;
+            if (!AutoBackup.forceAndVerify(this)) return CYCLE_FAILED;
+
             java.io.File src = new java.io.File(getFilesDir(), "table.tsv");
-            if (src.exists()) {
-                java.io.File dir = new java.io.File(getFilesDir(), "archive");
-                dir.mkdirs();
-                java.io.File dst = new java.io.File(dir, "table_" + cur + ".tsv");
-                try (java.io.InputStream is = new java.io.FileInputStream(src);
-                     java.io.OutputStream os = new java.io.FileOutputStream(dst)) {
-                    byte[] buf = new byte[64 * 1024];
+            if (!src.isFile()) return CYCLE_FAILED;
+            java.io.File dir = new java.io.File(getFilesDir(), "archive");
+            if (!dir.isDirectory() && !dir.mkdirs()) return CYCLE_FAILED;
+            java.io.File dst = new java.io.File(dir, "table_" + cur + ".tsv");
+            java.io.File part = new java.io.File(dir, "table_" + cur + ".tsv.part");
+
+            if (dst.exists()) {
+                // Reprise apres انقطاع: لا نكتب فوق الأرشيف؛ نقبل فقط ملفاً سابقاً سليماً.
+                if (!partOfArchiveValid(dst, src)) return CYCLE_FAILED;
+            } else {
+                if (part.exists() && !part.delete()) return CYCLE_FAILED;
+                if (!part.createNewFile()) return CYCLE_FAILED;
+                try (java.io.FileInputStream is = new java.io.FileInputStream(src);
+                     java.io.FileOutputStream os = new java.io.FileOutputStream(part)) {
+                    byte[] buf = new byte[65536];
                     int n;
-                    while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
+                    while ((n = is.read(buf)) != -1) os.write(buf, 0, n);
+                    os.flush();
+                    os.getFD().sync();
                 }
-                if (dst.length() != src.length()) return; // archive incomplete: on ne touche a rien
+                if (!sameFile(src, part) || !part.renameTo(dst)) {
+                    part.delete();
+                    return CYCLE_FAILED;
+                }
+                if (!sameFile(src, dst)) return CYCLE_FAILED;
             }
+
             Meters.resetTable();
-            sp.edit().putString("cur", cycle).apply();
+            if (!Meters.save(src)) return CYCLE_FAILED;
+            if (!sp.edit().putString("cur", cycle).commit()) return CYCLE_FAILED;
             cycleChanged = true;
-        } catch (Throwable ignored) {
+            return CYCLE_CHANGED;
+        } catch (Throwable t) {
+            return CYCLE_FAILED;
         }
+    }
+
+    private static boolean partOfArchiveValid(java.io.File archive, java.io.File current) throws Exception {
+        if (!archive.isFile() || archive.length() == 0) return false;
+        // If current is already empty, this can be a retry after reset but before cycle preference commit.
+        if (current.isFile() && current.length() <= 64) return true;
+        return sameFile(archive, current);
+    }
+
+    private static boolean sameFile(java.io.File a, java.io.File b) throws Exception {
+        if (!a.isFile() || !b.isFile() || a.length() != b.length()) return false;
+        java.security.MessageDigest da = java.security.MessageDigest.getInstance("SHA-256");
+        java.security.MessageDigest db = java.security.MessageDigest.getInstance("SHA-256");
+        try (java.io.InputStream ia = new java.io.FileInputStream(a);
+             java.io.InputStream ib = new java.io.FileInputStream(b)) {
+            byte[] ba = new byte[65536], bb = new byte[65536];
+            while (true) {
+                int na = ia.read(ba), nb = ib.read(bb);
+                if (na != nb) return false;
+                if (na < 0) break;
+                da.update(ba, 0, na);
+                db.update(bb, 0, nb);
+            }
+        }
+        return java.util.Arrays.equals(da.digest(), db.digest());
     }
 
     private byte[] read(Uri u) throws java.io.IOException {
