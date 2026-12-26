@@ -73,51 +73,61 @@ public class PhotoReceiveActivity extends Activity {
 
     /** Miroir du tableau de Smart RV2 (JSON partage en lecture seule). Refuse pendant l'automatisation. */
     private void receiveTable(Intent in) {
+        if (ScanService.autoRunning) {
+            finish();
+            overridePendingTransition(0, 0);
+            return;
+        }
+        // L'archivage et la verification de sauvegarde peuvent prendre du temps: jamais sur le thread UI.
+        new Thread(() -> receiveTableInBackground(in), "receive-rv2-table").start();
+    }
+
+    private void receiveTableInBackground(Intent in) {
         try {
-            if (ScanService.autoRunning) {
-                finish();
-                overridePendingTransition(0, 0);
-                return;
-            }
             ClipData cd = in.getClipData();
             if (cd == null || cd.getItemCount() == 0) {
-                finish();
+                finishTableReceive(null);
                 return;
             }
             byte[] raw = read(cd.getItemAt(0).getUri());
+            if (raw == null) {
+                finishTableReceive(null);
+                return;
+            }
             org.json.JSONArray arr = new org.json.JSONArray(new String(raw, "UTF-8"));
             if (in.getBooleanExtra("mirror", false)) {
-                mirrorFromRv2(arr);   // alignement complet sur RV2 (copie de sauvegarde d'abord), en arriere-plan
+                mirrorFromRv2(arr);
                 return;
             }
             String rvCycle = in.getStringExtra("cycle");
-            // Releve Clavier a archive son tableau (nouveau cycle) mais Smart RV2 non: ses anciennes lectures ne doivent
-            // PAS revenir dans le tableau neuf. On attend que RV2 soit archive aussi.
             if (CycleArchive.rv2Behind(rvCycle, getSharedPreferences("cycle", MODE_PRIVATE).getString("cur", ""))) {
-                setResult(RESULT_OK, new Intent().putExtra("added", 0).putExtra("updated", 0)
+                finishTableReceive(new Intent().putExtra("added", 0).putExtra("updated", 0)
                         .putExtra("conflicts", 0).putExtra("count", arr.length()).putExtra("behind", true));
-                finish();
-                overridePendingTransition(0, 0);
                 return;
             }
             int cycleResult = newCycleIfAny(rvCycle);
             if (cycleResult == CYCLE_FAILED) {
-                setResult(RESULT_OK, new Intent().putExtra("added", 0).putExtra("updated", 0)
+                finishTableReceive(new Intent().putExtra("added", 0).putExtra("updated", 0)
                         .putExtra("conflicts", 0).putExtra("count", arr.length())
                         .putExtra("archive_failed", true));
-                finish();
-                overridePendingTransition(0, 0);
                 return;
             }
             int[] c = Meters.mergeRv2(arr);
             int placed = Placements.applyAll(this);
             if (c[0] + c[1] > 0 || cycleChanged || placed > 0) ScanService.saveTable(this);
-            setResult(RESULT_OK, new Intent().putExtra("added", c[0]).putExtra("updated", c[1])
+            finishTableReceive(new Intent().putExtra("added", c[0]).putExtra("updated", c[1])
                     .putExtra("conflicts", c[2]).putExtra("count", arr.length()));
         } catch (Throwable ignored) {
+            finishTableReceive(null);
         }
-        finish();
-        overridePendingTransition(0, 0);
+    }
+
+    private void finishTableReceive(final Intent result) {
+        runOnUiThread(() -> {
+            if (result != null) setResult(RESULT_OK, result);
+            finish();
+            overridePendingTransition(0, 0);
+        });
     }
 
     /**
