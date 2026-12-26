@@ -1,0 +1,138 @@
+package com.smartkeyboard.releve;
+
+import java.util.Set;
+
+/**
+ * POINT DE DECISION UNIQUE de l'automatique: que faire du compteur affiche (traiter, sauter, arreter).
+ * Aucune dependance Android: tout est couvert par AutoRulesTest. Toute nouvelle regle de saut ou d'arret
+ * s'ajoute ICI, avec son test, jamais dans ScanService. Voir AUTOMATION_RULES.md.
+ */
+final class AutoRules {
+    private AutoRules() {
+    }
+
+    enum Kind {
+        SKIP,          // passer au suivant
+        STOP,          // arreter sur ce compteur
+        ANOMALY,       // cloture avec anomalie
+        ANNOTATION,    // annotation puis index
+        INDEX          // index seul
+    }
+
+    /** Reglages de l'utilisateur au moment de la decision. */
+    static final class Settings {
+        boolean live, force;
+        int photoMode;            // 0 = photo auto, 1 = sauter, 2 = arreter
+        Set<String> skipAnoms;    // textes normalises
+        long ceiling, maxDrop;
+        boolean skipHigh;
+    }
+
+    /** Seuil "hors limites" (historique du compteur). */
+    interface Range {
+        boolean out(Meters.Row r, long oldIdx, long newIdx);
+
+        String describe(Meters.Row r);
+    }
+
+    static final class Decision {
+        Kind kind;
+        String why = "";     // texte du journal
+        int mark = -1;       // statut a ecrire dans le tableau (-1: ligne inchangee)
+        String note = "";    // note a ecrire avec le statut
+        String value = "";   // index a saisir
+        String review = "";  // envoye mais a verifier
+    }
+
+    private static Decision skip(String why) {
+        Decision d = new Decision();
+        d.kind = Kind.SKIP;
+        d.why = why;
+        return d;
+    }
+
+    private static Decision mark(Kind kind, int status, String note) {
+        Decision d = new Decision();
+        d.kind = kind;
+        d.mark = status;
+        d.note = note;
+        return d;
+    }
+
+    /** Lignes a ne pas traiter du tout (avant toute lecture de l'ecran). null = continuer. */
+    static Decision excluded(Meters.Row r, boolean active, boolean force) {
+        if (!active) return skip("hors des tournees choisies, saute");
+        if (r.status == Meters.SENT) return skip("deja envoye, saute");
+        if (force && r.status != Meters.SUSPECT) return skip("pas suspect, saute");
+        return null;
+    }
+
+    /** Smart RV2 envoie "Local inhabite" dans le champ anomalie: c'est une annotation. Vrai si la ligne a change. */
+    static boolean normalize(Meters.Row r) {
+        if (Meters.isInhabiteCode(r.anomaly) && Meters.noAnnotation(r.annotation)) {
+            r.annotation = "LOCAL INHABITE";
+            return true;
+        }
+        return false;
+    }
+
+    static boolean hasAnomaly(Meters.Row r) {
+        return !Meters.noAnomaly(r.anomaly) && !Meters.isInhabiteCode(r.anomaly);
+    }
+
+    /** Decision pour une ligne non exclue, deja normalisee. */
+    static Decision decide(Meters.Row r, Settings s, Range range) {
+        String tag = ScanService.SKIP_TAG;
+        if (hasAnomaly(r)) {
+            if (s.photoMode == 0 && s.skipAnoms.contains(Meters.norm(r.anomaly))) {
+                return mark(Kind.SKIP, Meters.PHOTO, tag + "anomalie choisie: " + r.anomaly);
+            }
+            if (s.photoMode == 1) return mark(Kind.SKIP, Meters.PHOTO, tag + "photo requise (anomalie " + r.anomaly + ")");
+            if (s.photoMode == 2) {
+                Decision d = new Decision();
+                d.kind = Kind.STOP;
+                d.why = "STOP: photo requise (mode arret)";
+                return d;
+            }
+            if (!s.live) return mark(Kind.SKIP, Meters.SIM, "SIM: anomalie " + r.anomaly + " + photo + cloture");
+            Decision d = new Decision();
+            d.kind = Kind.ANOMALY;
+            d.why = "anomalie: " + r.anomaly;
+            return d;
+        }
+        boolean hasAnnot = !Meters.noAnnotation(r.annotation);
+        String val = Meters.indexToSend(r);
+        if (val.isEmpty()) return mark(Kind.SKIP, Meters.NODATA, tag + "pas de nouvel index");
+        if (!val.matches("\\d{1,9}")) return mark(Kind.SKIP, Meters.SUSPECT, tag + "index invalide: " + val);
+        String review = "";
+        if (r.oldIdx.matches("\\d{1,9}")) {
+            long o = Long.parseLong(r.oldIdx);
+            long n = Long.parseLong(val);
+            long diff = n - o;
+            if (!s.force && s.ceiling > 0 && diff > s.ceiling) {
+                // plafond fixe par l'utilisateur: on s'arrete SUR ce compteur (rien n'est ignore)
+                Decision d = mark(Kind.STOP, Meters.SUSPECT,
+                        "STOP plafond: hausse +" + diff + " m3 (plafond " + s.ceiling + ")");
+                d.why = "STOP: hausse +" + diff + " m3 au-dessus du plafond " + s.ceiling;
+                return d;
+            }
+            if (!s.force && s.ceiling > 0 && range.out(r, o, n)) {
+                // sous le plafond: on envoie quand meme, et on le signale dans le tableau pour verification
+                review = (diff >= 0 ? "hausse +" : "baisse ") + diff + " m3 (" + range.describe(r) + ")";
+            } else if (!s.force && s.ceiling <= 0 && s.skipHigh && range.out(r, o, n)) {
+                return mark(Kind.SKIP, Meters.SUSPECT, tag + "ecart " + (n >= o ? "+" : "") + diff + " hors limites ("
+                        + range.describe(r) + " / -" + s.maxDrop + "), a confirmer");
+            }
+        }
+        Decision d;
+        if (!s.live) {
+            d = mark(Kind.SKIP, Meters.SIM, "SIM: enverrait " + val + (hasAnnot ? " + " + r.annotation : ""));
+        } else {
+            d = new Decision();
+            d.kind = hasAnnot ? Kind.ANNOTATION : Kind.INDEX;
+        }
+        d.value = val;
+        d.review = review;
+        return d;
+    }
+}

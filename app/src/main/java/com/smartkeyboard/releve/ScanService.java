@@ -4268,18 +4268,10 @@ public class ScanService extends AccessibilityService {
             return;
         }
         aRow = r;
-        if (!Meters.isActive(r)) {
-            log("[" + id + "] hors des tournees choisies, saute");
-            aSwipe();
-            return;
-        }
-        if (r.status == Meters.SENT) {
-            log("[" + id + "] deja envoye, saute");
-            aSwipe();
-            return;
-        }
-        if (aForce && r.status != Meters.SUSPECT) {
-            log("[" + id + "] pas suspect, saute");
+        // Toutes les regles de saut / arret / traitement sont dans AutoRules (voir AUTOMATION_RULES.md).
+        AutoRules.Decision ex = AutoRules.excluded(r, Meters.isActive(r), aForce);
+        if (ex != null) {
+            log("[" + id + "] " + ex.why);
             aSwipe();
             return;
         }
@@ -4301,81 +4293,47 @@ public class ScanService extends AccessibilityService {
                 log("[" + id + "] en retard: " + dd + " j, saisi quand meme");
             }
         }
-        // Smart RV2 envoie "Local inhabite" dans le champ anomalie (code INHABITE): c'est une ANNOTATION
-        // (index = ancien index), pas une anomalie a chercher dans la liste des anomalies.
-        if (Meters.isInhabiteCode(r.anomaly) && Meters.noAnnotation(r.annotation)) {
-            r.annotation = "LOCAL INHABITE";
-            log("[" + id + "] RV2: local inhabite traite comme annotation");
-        }
-        boolean hasAnom = !Meters.noAnomaly(r.anomaly) && !Meters.isInhabiteCode(r.anomaly);
-        boolean hasAnnot = !Meters.noAnnotation(r.annotation);
+        if (AutoRules.normalize(r)) log("[" + id + "] RV2: local inhabite traite comme annotation");
+        AutoRules.Settings s = new AutoRules.Settings();
+        s.live = live;
+        s.force = aForce;
+        s.photoMode = photoMode;
+        s.skipAnoms = SKIP_ANOMS;
+        s.ceiling = ceiling;
+        s.maxDrop = maxDrop;
+        s.skipHigh = skipHigh;
+        AutoRules.Decision d = AutoRules.decide(r, s, new AutoRules.Range() {
+            @Override
+            public boolean out(Meters.Row row, long o, long n) {
+                return outOfRange(row, o, n);
+            }
 
-        if (hasAnom) {
-            if (photoMode == 0 && SKIP_ANOMS.contains(Meters.norm(r.anomaly))) {
-                aMark(Meters.PHOTO, SKIP_TAG + "anomalie choisie: " + r.anomaly);
-                aSwipe();
-                return;
+            @Override
+            public String describe(Meters.Row row) {
+                return Smart.describe(row);
             }
-            if (photoMode == 1) {
-                aMark(Meters.PHOTO, SKIP_TAG + "photo requise (anomalie " + r.anomaly + ")");
-                aSwipe();
-                return;
-            }
-            if (photoMode == 2) {
-                autoStop("STOP: photo requise pour " + id + " (mode arret)");
-                return;
-            }
-            if (!live) {
-                aMark(Meters.SIM, "SIM: anomalie " + r.anomaly + " + photo + cloture");
-                aSwipe();
-                return;
-            }
+        });
+        if (d.mark >= 0) aMark(d.mark, d.note);
+        if (d.kind == AutoRules.Kind.STOP) {
+            autoStop(d.why + " (" + id + ")");
+            return;
+        }
+        if (d.kind == AutoRules.Kind.SKIP) {
+            aSwipe();
+            return;
+        }
+        if (d.kind == AutoRules.Kind.ANOMALY) {
             aArrow = 0;
-            log("[" + id + "] anomalie: " + r.anomaly);
+            log("[" + id + "] " + d.why);
             aGo(A_ZL_ARROW, 100);
             return;
         }
-
-        String val = Meters.indexToSend(r);
-        if (val.isEmpty()) {
-            aMark(Meters.NODATA, SKIP_TAG + "pas de nouvel index");
-            aSwipe();
-            return;
+        if (!d.review.isEmpty()) {
+            aReview = d.review;
+            log("[" + id + "] hors limites mais sous le plafond: envoye, a verifier (" + aReview + ")");
         }
-        if (!val.matches("\\d{1,9}")) {
-            aMark(Meters.SUSPECT, SKIP_TAG + "index invalide: " + val);
-            aSwipe();
-            return;
-        }
-        if (r.oldIdx.matches("\\d{1,9}")) {
-            long o = Long.parseLong(r.oldIdx);
-            long n = Long.parseLong(val);
-            long diff = n - o;
-            if (!aForce && ceiling > 0 && diff > ceiling) {
-                // plafond fixe par l'utilisateur: on s'arrete SUR ce compteur (rien n'est ignore)
-                aMark(Meters.SUSPECT, "STOP plafond: hausse +" + diff + " m3 (plafond " + ceiling + ")");
-                autoStop("STOP: hausse +" + diff + " m3 au-dessus du plafond " + ceiling + " (" + id + ")");
-                return;
-            }
-            if (!aForce && ceiling > 0 && outOfRange(r, o, n)) {
-                // sous le plafond: on envoie quand meme, et on le signale dans le tableau pour verification
-                aReview = (diff >= 0 ? "hausse +" : "baisse ") + diff + " m3 (" + Smart.describe(r) + ")";
-                log("[" + id + "] hors limites mais sous le plafond: envoye, a verifier (" + aReview + ")");
-            } else if (!aForce && ceiling <= 0 && skipHigh && outOfRange(r, o, n)) {
-                aMark(Meters.SUSPECT, SKIP_TAG + "ecart " + (n >= o ? "+" : "") + (n - o) + " hors limites ("
-                        + Smart.describe(r) + " / -" + maxDrop + "), a confirmer");
-                aSwipe();
-                return;
-            }
-        }
-        aValue = val;
-        if (!live) {
-            aMark(Meters.SIM, "SIM: enverrait " + val + (hasAnnot ? " + " + r.annotation : ""));
-            aSwipe();
-            return;
-        }
-        if (hasAnnot) aGo(A_AN_OPEN, 100);
-        else aGo(A_EN_TAP, 100);
+        aValue = d.value;
+        aGo(d.kind == AutoRules.Kind.ANNOTATION ? A_AN_OPEN : A_EN_TAP, 100);
     }
 
     private void aSwWait(AccessibilityNodeInfo root, boolean inApp, long now) {

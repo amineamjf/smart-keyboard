@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   build:
+    needs: unit
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -144,8 +145,6 @@ jobs:
 
   unit:
     runs-on: ubuntu-latest
-    if: contains(fromJSON('["rv2-bridge","v157-archive-cycle","fix/align-rv2","v157-on-align-rv2","v158-early-skip","v159-resume","v160-safe","v161-inhabite","v162-search","v163-cycle-guard","v164-placer","v165-ann-retry","fix/auto-regression-v165"]'), github.ref_name)
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -155,8 +154,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Unit tests (RV2 table merge)
-        run: gradle testDebugUnitTest --no-daemon --tests '*MergeRv2Test' --tests '*CycleArchiveTest' --tests '*MirrorIdxTest' --tests '*EarlyRuleTest' --tests '*ResumePointTest' --tests '*InhabiteCodeTest' --tests '*PlacementsTest' --tests '*ImportStatusTest' --tests '*AutoGuardTest' 2>&1 | tee unit.log
+      - name: Protected tests still present
+        run: sh ci/check-tests.sh
+      - name: Regression tests (all, blocking)
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --no-daemon 2>&1 | tee unit.log
       - name: Publish unit test result
         if: always()
         continue-on-error: true
