@@ -52,6 +52,7 @@ public class ScanService extends AccessibilityService {
     private boolean subEqual = false;
     private boolean aSingle = false;
     private String aOvAnn = null;
+    private int aAnRetry = 0;   // un seul 2e essai si la liste Annotation est ouverte mais le choix n'y est pas vu
     private String aOvAnom = null;
     private long holdT = 0;
     private String subValue = "";
@@ -2931,6 +2932,7 @@ public class ScanService extends AccessibilityService {
         log("egal a l'ancien index: " + (annotationFlow ? "annotation " + rr.annotation
                 : "anomalie " + rr.anomaly) + " (tableau)");
         if (annotationFlow) {
+            aAnRetry = 0;
             aGo(A_AN_OPEN, 100);
         } else {
             aArrow = 0;
@@ -3066,6 +3068,7 @@ public class ScanService extends AccessibilityService {
         log("ANOMALIE manuelle: " + (kind == 0 ? "local inhabite (index " + val + ")"
                 : (kind == 1 ? "compteur bloque" : "compteur inaccessible")) + ", " + id);
         if (kind == 0) {
+            aAnRetry = 0;
             aGo(A_AN_OPEN, 100);
         } else {
             aArrow = 0;
@@ -4222,6 +4225,7 @@ public class ScanService extends AccessibilityService {
 
     private void aRead(AccessibilityNodeInfo root, boolean inApp, long now) {
         aReview = "";
+        aAnRetry = 0;
         String id = "";
         if (inApp && findId(root, "modelInputIdx", 0) != null) id = readMeterId(root);
         if (id.isEmpty()) {
@@ -4501,6 +4505,13 @@ public class ScanService extends AccessibilityService {
             }
             log("options vues: " + texts);
             performGlobalAction(GLOBAL_ACTION_BACK);
+            if (ann && aAnRetry < 1) {
+                // la liste s'est ouverte mais le choix n'y a pas ete vu (ecran en transition): on referme et on rouvre une fois
+                aAnRetry++;
+                log("annotation: choix " + wanted + " non vu, 2e essai");
+                aGo(A_AN_OPEN, 1000);
+                return;
+            }
             if (ann) {
                 aMark(Meters.UNKNOWN, SKIP_TAG + "annotation inconnue: " + wanted);
                 aGo(A_AN_BACK, 700);
