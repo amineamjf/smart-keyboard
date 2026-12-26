@@ -62,7 +62,7 @@ final class AutoRules {
     /** Lignes a ne pas traiter du tout (avant toute lecture de l'ecran). null = continuer. */
     static Decision excluded(Meters.Row r, boolean active, boolean force) {
         if (!active) return skip("hors des tournees choisies, saute");
-        if (r.status == Meters.SENT) return skip("deja envoye, saute");
+        if (r.status == Meters.SENT || Meters.isLocalInhabite(r.annotation)) return skip("deja envoye, saute");
         if (force && r.status != Meters.SUSPECT) return skip("pas suspect, saute");
         return null;
     }
@@ -82,6 +82,7 @@ final class AutoRules {
 
     /** Decision pour une ligne non exclue, deja normalisee. */
     static Decision decide(Meters.Row r, Settings s, Range range) {
+        if (Meters.isLocalInhabite(r.annotation)) return skip("casse");
         String tag = ScanService.SKIP_TAG;
         if (hasAnomaly(r)) {
             if (s.photoMode == 0 && s.skipAnoms.contains(Meters.norm(r.anomaly))) {
