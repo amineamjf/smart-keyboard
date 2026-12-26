@@ -278,8 +278,15 @@ public class PhotoReceiveActivity extends Activity {
             }
 
             Meters.resetTable();
-            if (!Meters.save(src)) return CYCLE_FAILED;
-            if (!sp.edit().putString("cur", cycle).commit()) return CYCLE_FAILED;
+            if (!Meters.save(src)) {
+                Meters.load(dst); // garder l'ancien tableau visible si l'ecriture du tableau vide echoue
+                return CYCLE_FAILED;
+            }
+            if (!sp.edit().putString("cur", cycle).commit()) {
+                Meters.load(dst);
+                Meters.save(src); // restaurer aussi le fichier courant si la preference n'a pas pu etre validee
+                return CYCLE_FAILED;
+            }
             cycleChanged = true;
             return CYCLE_CHANGED;
         } catch (Throwable t) {
