@@ -43,35 +43,33 @@ final class QuickLogic {
         return b == null ? s : b.toString();
     }
 
-    // chiffres des numeros calcules une seule fois (la recherche est relancee a chaque touche)
-    private static List<Meters.Row> cacheList = null;
-    private static int cacheSize = -1;
-    private static String cacheFirst = "", cacheLast = "";
-    private static String[] cacheKey = new String[0], cacheCon = new String[0];
-
-    private static synchronized void ensureCache(List<Meters.Row> rows) {
-        int n = rows.size();
-        String f0 = n == 0 ? "" : String.valueOf(rows.get(0).key), l0 = n == 0 ? "" : String.valueOf(rows.get(n - 1).key);
-        if (rows == cacheList && n == cacheSize && f0.equals(cacheFirst) && l0.equals(cacheLast)) return;
-        cacheFirst = f0;
-        cacheLast = l0;
-        String[] k = new String[n], c = new String[n];
-        int i = 0;
-        for (Meters.Row r : rows) {
-            if (i >= n) break;
-            k[i] = digits(r.key);
-            c[i] = digits(Meters.contractOf(r));
-            i++;
-        }
-        cacheKey = k;
-        cacheCon = c;
-        cacheList = rows;
-        cacheSize = n;
+    // chiffres calcules une seule fois PAR LIGNE (et non par position: l'ordre du tableau change
+    // avec "Apres le dernier lu"), recalcules si le numero ou le contrat de la ligne change
+    private static final class Dig {
+        String key, contrat;
+        String[] cols, heads;
+        String k, c;
     }
 
-    /** A appeler apres modification des numeros du tableau (import, ajout). */
+    private static final java.util.HashMap<Meters.Row, Dig> CACHE = new java.util.HashMap<>();
+
+    private static synchronized Dig digitsFor(Meters.Row r) {
+        Dig d = CACHE.get(r);
+        if (d != null && d.key == r.key && d.contrat == r.contrat && d.cols == r.cols && d.heads == Meters.HEADS) return d;
+        d = new Dig();
+        d.key = r.key;
+        d.contrat = r.contrat;
+        d.cols = r.cols;
+        d.heads = Meters.HEADS;
+        d.k = digits(r.key);
+        d.c = digits(Meters.contractOf(r));
+        CACHE.put(r, d);
+        return d;
+    }
+
+    /** Vide l'index. */
     static synchronized void invalidate() {
-        cacheList = null;
+        CACHE.clear();
     }
 
     /**
@@ -94,21 +92,18 @@ final class QuickLogic {
         int order = 0;
         if (digitsOnly && !d0.isEmpty()) {
             String d1 = d0.replaceFirst("^0+(?=\\d)", "");
-            ensureCache(rows);
-            final String[] ckA = cacheKey, ccA = cacheCon;
+            if (CACHE.size() > 2 * rows.size() + 64) invalidate();   // lignes d'anciens imports
             for (Meters.Row r : rows) {
                 order++;
-                if (r.extra) continue;
-                int ix = order - 1;
-                if (ix >= ckA.length) break;
-                String k = ckA[ix];
-                String c = ccA[ix];
+                Dig dg = digitsFor(r);
+                String k = dg.k;
+                String c = dg.c;
                 int rk = -1;
                 if (k.endsWith(d0) || k.endsWith(d1)) rk = 0;
                 else if (c.endsWith(d0) || c.endsWith(d1)) rk = 1;
                 else if (k.contains(d1)) rk = 2;
                 else if (c.contains(d1)) rk = 3;
-                if (rk >= 0) hit.add(new Object[]{r, rk, order});
+                if (rk >= 0) hit.add(new Object[]{r, r.extra ? rk + 10 : rk, order});   // hors tableau: en dernier
             }
         }
         if (hit.isEmpty()) {
@@ -117,7 +112,6 @@ final class QuickLogic {
             order = 0;
             for (Meters.Row r : rows) {
                 order++;
-                if (r.extra) continue;
                 if (!Meters.smartMatch(r, sq)) continue;
                 String nm = Meters.fastNorm(Meters.nameOf(r));
                 int rk = 4;
@@ -125,7 +119,7 @@ final class QuickLogic {
                 else if (nm.startsWith(ql)) rk = 5;
                 else if (nm.contains(ql)) rk = 6;
                 else rk = 7;
-                hit.add(new Object[]{r, rk, order});
+                hit.add(new Object[]{r, r.extra ? rk + 10 : rk, order});
                 if (hit.size() > 400) break;
             }
         }
@@ -156,7 +150,9 @@ final class QuickLogic {
 
     /** Enregistre dans le tableau seulement (jamais dans l'application d'origine): a transmettre a la main. */
     static void apply(Meters.Row r, String newIdx, String stamp) {
-        r.newIdx = Meters.cleanNumber(digits(newIdx));
+        String nv = Meters.cleanNumber(digits(newIdx));
+        if (!nv.equals(r.newIdx)) r.readAt = "";   // valeur corrigee: nouvelle heure de releve
+        r.newIdx = nv;
         try {   // saisie rapide: sans tournee, on prend celle de l'ecran de saisie en cours
             if (Meters.tourneeOf(r).trim().isEmpty() && !Meters.lastTournee.isEmpty()) r.tournee = Meters.lastTournee;
         } catch (Throwable ignored) {

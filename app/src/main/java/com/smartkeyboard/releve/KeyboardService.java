@@ -464,6 +464,7 @@ public class KeyboardService extends InputMethodService {
         stTop.addView(stCount, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         stTop.setOnClickListener(v -> {
             if (!dAlert.isEmpty()) gotoAlertMeter();
+            else showConso(stripRow(), dNew, null);
         });
         stTop.setVisibility(View.GONE);
         LinearLayout.LayoutParams tpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_TOP_DP));
@@ -828,20 +829,22 @@ public class KeyboardService extends InputMethodService {
         if (stTop == null) return;
         float dn = getResources().getDisplayMetrics().density;
         updateGauge(alert);
-        if (!(alert || cam)) {
+        boolean conso = !alert && !cam && stripAnomaly();
+        if (!(alert || cam || conso)) {
             stTop.setVisibility(View.GONE);
             return;
         }
         stTop.setVisibility(View.VISIBLE);
-        int bg = alert ? T_WARN : T_BAD;
-        int fg = alert ? T_WARNTX : (lightTheme ? 0xFFFFFFFF : 0xFF1A0000);
+        int bg = alert || conso ? T_WARN : T_BAD;
+        int fg = alert || conso ? T_WARNTX : (lightTheme ? 0xFFFFFFFF : 0xFF1A0000);
         stTop.setBackground(pill(bg, 9, dn));
         stDot.setVisibility(View.GONE);
         stBar.setVisibility(View.GONE);
         stCount.setVisibility(View.GONE);
         stTour.setTextColor(fg);
         stTour.setText(alert ? "\u26A0 SAUT\u00C9 : " + dAlert + "  \u2022 toucher pour y aller"
-                : "\u26A0 Valeur hors limites \u2022 photo requise");
+                : cam ? "\u26A0 Valeur hors limites \u2022 photo requise \u2022 toucher : analyse"
+                : "\u26A0 Anomalie \u2022 toucher pour l'analyse");
         stTour.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     }
 
@@ -1406,7 +1409,10 @@ public class KeyboardService extends InputMethodService {
             Toast.makeText(this, ScanService.instance.confirmReplacement(), Toast.LENGTH_LONG).show();
             return;
         }
-        if (dAlertNum.isEmpty()) return;
+        if (dAlertNum.isEmpty()) {
+            showConso(stripRow(), dNew, null);   // toucher le numero = analyse de ce compteur
+            return;
+        }
         if (ScanService.instance == null) {
             Toast.makeText(this, "Service d'accessibilite desactive", Toast.LENGTH_SHORT).show();
             return;
@@ -1674,7 +1680,54 @@ public class KeyboardService extends InputMethodService {
             setInputView(buildMain());
             gotoKeyInApp(key);
         }
+
+        @Override
+        public void analyse(Meters.Row r, String typed) {
+            showConso(r, typed, quickBox);
+        }
     };
+
+    private View quickBox = null;
+
+    /** Carte d'analyse a la place du clavier; back = vue a restaurer (null: clavier principal). */
+    private void showConso(Meters.Row r, String typed, final View back) {
+        if (r == null) return;
+        try {
+            quickOpen = true;   // pas de lecture de l'ecran tant que la carte est ouverte
+            autoHandler.removeCallbacks(autoSubmit);
+            ConsoView cv = new ConsoView(this, r, typed, lightTheme, () -> {
+                if (back != null) {
+                    if (back.getParent() instanceof ViewGroup) ((ViewGroup) back.getParent()).removeView(back);
+                    setInputView(back);
+                } else {
+                    setInputView(buildMain());
+                }
+            });
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.addView(cv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    Math.round(getResources().getDisplayMetrics().heightPixels * 0.68f)));
+            setInputView(box);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Analyse indisponible", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Ligne du tableau du compteur affiche dans le bandeau, ou null. */
+    private Meters.Row stripRow() {
+        if (dNum == null || dNum.isEmpty()) return null;
+        Meters.Row r = Meters.find(dNum);
+        return r != null ? r : Meters.find(Meters.key(dNum));
+    }
+
+    private boolean stripAnomaly() {
+        try {
+            Meters.Row r = stripRow();
+            return r != null && ConsoStats.compute(r, dNew, null).isAnomaly();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 
     /** Saisie rapide: n'utilise ni la connexion de saisie ni l'envoi automatique (rien n'est ecrit dans l'application). */
     private View buildQuick(Meters.Row pre) {
@@ -1687,6 +1740,7 @@ public class KeyboardService extends InputMethodService {
         buf.setLength(0);
         QuickPanel qp = new QuickPanel(this, quickHost, lightTheme, pre);
         LinearLayout box = new LinearLayout(this);
+        quickBox = box;
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackgroundColor(C_BG);
         box.addView(qp, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, qp.heightPx()));

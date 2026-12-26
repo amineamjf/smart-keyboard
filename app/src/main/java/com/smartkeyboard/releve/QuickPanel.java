@@ -31,6 +31,9 @@ final class QuickPanel extends LinearLayout {
         void rv2(Meters.Row r, String typed);
 
         void openInApp(String key);
+
+        /** Carte d'analyse de consommation; typed = index tape non encore enregistre. */
+        void analyse(Meters.Row r, String typed);
     }
 
     private final Host host;
@@ -50,6 +53,15 @@ final class QuickPanel extends LinearLayout {
         created = null;
     }
     private boolean confirmLower = false;
+    private boolean confirmAnom = false;   // consommation inhabituelle: carte montree, attend la confirmation
+
+    private ConsoStats.Result stats(Meters.Row r, String typed) {
+        try {
+            return ConsoStats.compute(r, typed, null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 
     QuickPanel(Context c, Host host, boolean light, Meters.Row preselect) {
         super(c);
@@ -260,6 +272,7 @@ final class QuickPanel extends LinearLayout {
                     sel = null;
                     nb.setLength(0);
                     confirmLower = false;
+                    confirmAnom = false;
                     rebuild();
                 } else {
                     dropCreated();
@@ -385,11 +398,13 @@ final class QuickPanel extends LinearLayout {
                     public void run() {
                         try {
                             dropCreated();
-                            Meters.Row nr = Meters.addUnlisted(typed, "", Meters.lastTournee);
-                            created = nr;
+                            Meters.Row known = Meters.find(Meters.key(typed));
+                            Meters.Row nr = known != null ? known : Meters.addUnlisted(typed, "", Meters.lastTournee);
+                            created = known != null ? null : nr;
                             sel = nr;
                             nb.setLength(0);
                             confirmLower = false;
+                            confirmAnom = false;
                             placeAfter = true;
                             rebuild();
                         } catch (Throwable ignored) {
@@ -404,8 +419,9 @@ final class QuickPanel extends LinearLayout {
                     public void run() {
                         try {
                             dropCreated();
-                            Meters.Row nr = Meters.addUnlisted(typed, "", Meters.lastTournee);
-                            created = nr;
+                            Meters.Row known = Meters.find(Meters.key(typed));
+                            Meters.Row nr = known != null ? known : Meters.addUnlisted(typed, "", Meters.lastTournee);
+                            created = known != null ? null : nr;
                             host.photo(nr);
                         } catch (Throwable ignored) {
                         }
@@ -471,7 +487,10 @@ final class QuickPanel extends LinearLayout {
                         sel = r;
                         nb.setLength(0);
                         confirmLower = false;
+                        confirmAnom = false;
                         rebuild();
+                        ConsoStats.Result cs = stats(r, null);
+                        if (cs != null && cs.isAnomaly()) host.analyse(r, null);
                     }
                 });
                 LinearLayout.LayoutParams rl = w(-1, dp(48), 0f);
@@ -549,6 +568,19 @@ final class QuickPanel extends LinearLayout {
         LinearLayout.LayoutParams chl = w(0, dp(26), 1f);
         chl.setMargins(dp(6), 0, 0, 0);
         if (st != QuickLogic.S_CLOSED && st != QuickLogic.S_ENTERED && !inApp) l3.addView(chk, chl);
+        else l3.addView(new View(getContext()), chl);
+        ConsoStats.Result cs = stats(sel, nb.toString());
+        boolean bad = cs != null && cs.isAnomaly();
+        TextView an = button(bad ? "\u26A0 Analyse" : "\u25A5 Analyse", bad ? cAmber : cBg, bad ? 0xFFFFFFFF : cText, 11,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        host.analyse(sel, nb.toString());
+                    }
+                });
+        LinearLayout.LayoutParams anl = w(dp(82), dp(30), 0f);
+        anl.setMargins(dp(4), 0, 0, 0);
+        l3.addView(an, anl);
         LinearLayout.LayoutParams l3p = w(-1, -2, 0f);
         l3p.setMargins(0, dp(4), 0, 0);
         card.addView(l3, l3p);
@@ -568,6 +600,10 @@ final class QuickPanel extends LinearLayout {
         if (confirmLower) {
             hintTxt = "\u26A0 Inf\u00E9rieur \u00E0 l'ancien. Appuyez encore sur Confirmer.";
             hintCol = cRed;
+        }
+        if (confirmAnom && !confirmLower) {
+            hintTxt = "\u26A0 Consommation inhabituelle. Appuyez sur Confirmer.";
+            hintCol = cAmber;
         }
         if (hintTxt != null) {
             TextView hint = tv(hintTxt, 10, hintCol, true);
@@ -611,16 +647,17 @@ final class QuickPanel extends LinearLayout {
         final boolean inApp = st == QuickLogic.S_ENTERED || (!Meters.isOffApp(sel) && sel.status != Meters.NODATA);
         LinearLayout acts = new LinearLayout(getContext());
         acts.setOrientation(HORIZONTAL);
-        TextView save = button(confirmLower ? "Confirmer" : "Enregistrer",
-                confirmLower ? cAmber : (inApp ? cCard : cGreen),
-                confirmLower ? 0xFFFFFFFF : (inApp ? cText : 0xFFFFFFFF), 12,
+        final boolean ask = confirmLower || confirmAnom;
+        TextView save = button(ask ? "Confirmer" : "Enregistrer",
+                ask ? cAmber : (inApp ? cCard : cGreen),
+                ask ? 0xFFFFFFFF : (inApp ? cText : 0xFFFFFFFF), 12,
                 new Runnable() {
                     @Override
                     public void run() {
                         save();
                     }
                 });
-        if ((inApp || st == QuickLogic.S_ENTERED) && !confirmLower) {
+        if ((inApp || st == QuickLogic.S_ENTERED) && !ask) {
             GradientDrawable sg = shape(cCard, 12);
             sg.setStroke(dp(1.5f), cEdge());
             save.setBackground(sg);
@@ -686,6 +723,15 @@ final class QuickPanel extends LinearLayout {
             confirmLower = true;
             rebuild();
             return;
+        }
+        if (c == QuickLogic.OK && !confirmAnom) {
+            ConsoStats.Result cs = stats(sel, nb.toString());
+            if (cs != null && cs.valueAnomaly()) {
+                confirmAnom = true;   // montrer l'analyse avant d'enregistrer
+                rebuild();
+                host.analyse(sel, nb.toString());
+                return;
+            }
         }
         String stamp = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.FRANCE)
                 .format(new java.util.Date());
@@ -760,6 +806,7 @@ final class QuickPanel extends LinearLayout {
             b.append(k);
         }
         confirmLower = false;
+        confirmAnom = false;
         rebuild();
     }
 }

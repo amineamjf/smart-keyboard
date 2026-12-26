@@ -416,13 +416,13 @@ public class ScanService extends AccessibilityService {
         }
         if (r == last) return "C'est deja le dernier compteur saisi";
         int from = Meters.ROWS.indexOf(r);
-        Meters.ROWS.remove(r);
-        int to = Meters.ROWS.indexOf(last);
-        if (to < 0) {
-            Meters.ROWS.add(Math.min(from, Meters.ROWS.size()), r);
-            return "Dernier compteur introuvable dans le tableau";
+        int to;
+        synchronized (Meters.class) {   // l'ecriture du fichier ne doit pas voir la ligne absente
+            Meters.ROWS.remove(r);
+            to = Meters.ROWS.indexOf(last);
+            Meters.ROWS.add(to < 0 ? Math.min(from, Meters.ROWS.size()) : to + 1, r);
         }
-        Meters.ROWS.add(to + 1, r);
+        if (to < 0) return "Dernier compteur introuvable dans le tableau";
         inheritTour(r, last);
         becomeBaseRow(r);
         Placements.put(new java.io.File(getFilesDir(), Placements.FILE), r, last.key);
@@ -441,13 +441,13 @@ public class ScanService extends AccessibilityService {
         if (r == last) return "";
         int from = Meters.ROWS.indexOf(r);
         if (from < 0) return "ordre NON chang\u00E9: compteur introuvable";
-        Meters.ROWS.remove(r);
-        int to = Meters.ROWS.indexOf(last);
-        if (to < 0) {
-            Meters.ROWS.add(Math.min(from, Meters.ROWS.size()), r);
-            return "ordre NON chang\u00E9: dernier compteur introuvable";
+        int to;
+        synchronized (Meters.class) {   // l'ecriture du fichier ne doit pas voir la ligne absente
+            Meters.ROWS.remove(r);
+            to = Meters.ROWS.indexOf(last);
+            Meters.ROWS.add(to < 0 ? Math.min(from, Meters.ROWS.size()) : to + 1, r);
         }
-        Meters.ROWS.add(to + 1, r);
+        if (to < 0) return "ordre NON chang\u00E9: dernier compteur introuvable";
         inheritTour(r, last);
         becomeBaseRow(r);
         Placements.put(new java.io.File(getFilesDir(), Placements.FILE), r, last.key);
@@ -486,8 +486,10 @@ public class ScanService extends AccessibilityService {
 
     public String undoMove() {
         if (undoRow == null || undoIndex < 0) return "Rien a annuler";
-        Meters.ROWS.remove(undoRow);
-        Meters.ROWS.add(Math.min(undoIndex, Meters.ROWS.size()), undoRow);
+        synchronized (Meters.class) {   // l'ecriture ne doit pas voir la ligne absente
+            Meters.ROWS.remove(undoRow);
+            Meters.ROWS.add(Math.min(undoIndex, Meters.ROWS.size()), undoRow);
+        }
         String k = undoRow.key;
         Placements.remove(new java.io.File(getFilesDir(), Placements.FILE), k);
         undoRow = null;
@@ -3919,14 +3921,13 @@ public class ScanService extends AccessibilityService {
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }
-            try {
-                synchronized (TABLE_SAVE_LOCK) {
-                    Meters.save(f);
-                }
-                AutoBackup.maybe(c);
-            } finally {
-                SAVE_PENDING.set(false);
+            // liberer la demande AVANT d'ecrire: toute modification faite pendant l'ecriture
+            // (ou pendant la sauvegarde automatique) programme une nouvelle ecriture
+            SAVE_PENDING.set(false);
+            synchronized (TABLE_SAVE_LOCK) {
+                Meters.save(f);
             }
+            AutoBackup.maybe(c);
         });
     }
 
@@ -5637,6 +5638,7 @@ public class ScanService extends AccessibilityService {
                 }
                 if (txt.equals(r.newIdx)) return;
                 r.newIdx = txt;
+                r.readAt = "";   // valeur modifiee: nouvelle heure de releve
                 if (!r.extra && r.status != Meters.UNLISTED) setLastEntered(r);
                 if (r.status != Meters.SENT) r.note = "saisi: " + txt + " (a confirmer)";
                 saveTable(ScanService.this);

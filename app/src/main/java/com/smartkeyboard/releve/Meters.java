@@ -199,7 +199,7 @@ public final class Meters {
 
     // ---------- Recherche intelligente ----------
 
-    private static final java.util.concurrent.ConcurrentHashMap<Row, String[]> SEARCH_CACHE =
+    private static final java.util.concurrent.ConcurrentHashMap<Row, SF> SEARCH_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile int searchCacheN = -1;
 
@@ -238,15 +238,31 @@ public final class Meters {
         return b.toString();
     }
 
-    /** {" texte normalise ", " chiffres champ1 chiffres champ2 "}: calcule une seule fois par ligne. */
+    /** Index d'une ligne + les valeurs qui l'ont produit: recalcule des qu'une seule change. */
+    private static final class SF {
+        String[] out;
+        Object[] src;
+    }
+
+    private static Object[] searchSources(Row r) {
+        return new Object[]{r.compteur, r.key, r.contrat, r.client, r.address, r.tournee, r.oldIdx, r.newIdx, r.cols, HEADS};
+    }
+
+    private static boolean sameSources(Object[] a, Row r) {
+        return a[0] == r.compteur && a[1] == r.key && a[2] == r.contrat && a[3] == r.client && a[4] == r.address
+                && a[5] == r.tournee && a[6] == r.oldIdx && a[7] == r.newIdx && a[8] == r.cols && a[9] == HEADS;
+    }
+
+    /** {" texte normalise ", " chiffres champ1 chiffres champ2 "}: recalcule seulement si la ligne a change. */
     private static String[] searchFields(Row r) {
         int n = ROWS.size();
         if (n != searchCacheN) {
             SEARCH_CACHE.clear();
             searchCacheN = n;
         }
-        String[] c = SEARCH_CACHE.get(r);
-        if (c != null) return c;
+        SF hit = SEARCH_CACHE.get(r);
+        if (hit != null && sameSources(hit.src, r)) return hit.out;
+        Object[] src = searchSources(r);
         StringBuilder all = new StringBuilder(" ");
         StringBuilder dig = new StringBuilder(" ");
         java.util.ArrayList<String> parts = new java.util.ArrayList<>(24);
@@ -270,9 +286,11 @@ public final class Meters {
             String d = digitsOf(x);
             if (!d.isEmpty()) dig.append(d).append(' ');
         }
-        c = new String[]{all.toString(), dig.toString()};
-        SEARCH_CACHE.put(r, c);
-        return c;
+        SF sf = new SF();
+        sf.out = new String[]{all.toString(), dig.toString()};
+        sf.src = src;
+        SEARCH_CACHE.put(r, sf);
+        return sf.out;
     }
 
     /** Precalcule l'index de recherche (a lancer en arriere-plan a l'ouverture du tableau). */
@@ -568,6 +586,8 @@ public final class Meters {
         Row r = new Row();
         r.compteur = compteur.trim();
         r.key = key(r.compteur);
+        Row known = r.key.isEmpty() ? null : MAP.get(r.key);
+        if (known != null) return known;   // deja dans le tableau: ni doublon, ni ecrasement
         r.newIdx = cleanNumber(idx);
         r.tournee = tournee == null ? "" : tournee.trim();
         r.added = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE)
@@ -1247,8 +1267,8 @@ public final class Meters {
                 int cAnn = colOf(head, "ANNOTATION");
                 int cCli = colOf(head, "CLIENT", "NOM DU CLIENT*", "NOM CLIENT*", "NOM*");
                 int cCon = colOf(head, "N CLIENT*", "N CONTRAT*", "NUM CONTRAT*", "CONTRAT*");
-                HEADS = new String[head.length];
-                for (int j = 0; j < head.length; j++) HEADS[j] = head[j] == null ? "" : head[j].trim();
+                String[] newHeads = new String[head.length];
+                for (int j = 0; j < head.length; j++) newHeads[j] = head[j] == null ? "" : head[j].trim();
                 ArrayList<Row> tmpRows = new ArrayList<>();
                 HashMap<String, Row> tmpMap = new HashMap<>();
                 int dup = 0;
@@ -1342,11 +1362,15 @@ public final class Meters {
                     kept++;
                 }
                 if (kept > 0) lastReport = lastReport + "\n" + kept + " relevé(s) déjà saisi(s) conservé(s) (même contrat, même ancien index)";
-                ROWS.clear();
-                MAP.clear();
-                ROWS.addAll(tmpRows);
-                MAP.putAll(tmpMap);
-                rebuildAlias();
+                synchronized (Meters.class) {   // jamais une ecriture du tableau entre clear et addAll
+                    HEADS = newHeads;
+                    ROWS.clear();
+                    MAP.clear();
+                    ROWS.addAll(tmpRows);
+                    MAP.putAll(tmpMap);
+                    rebuildAlias();
+                    unreadableFile = null;
+                }
                 lastDup = dup;
                 return ROWS.size();
             }
@@ -1374,7 +1398,11 @@ public final class Meters {
         return s.split("\u0001", -1);
     }
 
+    /** Tableau dont la derniere lecture a echoue: on ne l'ecrase pas tant qu'il n'a pas ete relu. */
+    static volatile String unreadableFile = null;
+
     public static synchronized boolean save(File f) {
+        if (f.getAbsolutePath().equals(unreadableFile)) return false;
         File tmp = new File(f.getPath() + ".tmp");
         try {
             File parent = f.getParentFile();
@@ -1415,7 +1443,7 @@ public final class Meters {
         }
     }
 
-    public static void load(File f) {
+    public static synchronized void load(File f) {
         if (!f.exists()) {
             ROWS.clear();
             MAP.clear();
@@ -1423,14 +1451,14 @@ public final class Meters {
         }
         ArrayList<Row> tmpRows = new ArrayList<>();
         HashMap<String, Row> tmpMap = new HashMap<>();
+        String[] newHeads = new String[0];
         try (BufferedReader br = new BufferedReader(
                 new InputStreamReader(new FileInputStream(f), "UTF-8"))) {
             String line;
-            HEADS = new String[0];
             while ((line = br.readLine()) != null) {
                 String[] p = line.split("\t", -1);
                 if (p.length >= 2 && p[0].equals("#H")) {
-                    HEADS = splitCells(p[1]);
+                    newHeads = splitCells(p[1]);
                     continue;
                 }
                 if (p.length >= 2 && p[0].equals("#T")) {
@@ -1465,8 +1493,18 @@ public final class Meters {
                 tmpRows.add(r);
                 tmpMap.put(r.key, r);
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            // lecture incomplete: garder la memoire actuelle, proteger le fichier et en garder une copie
+            unreadableFile = f.getAbsolutePath();
+            try {
+                if (f.isFile()) java.nio.file.Files.copy(f.toPath(), new File(f.getPath() + ".illisible").toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (Exception ignored) {
+            }
+            return;
         }
+        unreadableFile = null;
+        HEADS = newHeads;
         ROWS.clear();
         MAP.clear();
         ROWS.addAll(tmpRows);
