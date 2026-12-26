@@ -83,6 +83,22 @@ jobs:
           gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --prerelease --title "Derniere version" --notes "APK direct"
           gh release upload apk-latest releve-clavier.apk --clobber
 
+      - name: Publish test APK (separate release, only if signed like apk-latest)
+        if: github.ref_name == 'fix/auto-regression-v165'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          cp app/build/outputs/apk/debug/*.apk releve-clavier-test.apk
+          gh release download apk-latest -p releve-clavier.apk -D current
+          new=$("$signer" verify --print-certs releve-clavier-test.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          cur=$("$signer" verify --print-certs current/releve-clavier.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          echo "SIGNATURE new=$new current=$cur run=$GITHUB_RUN_NUMBER"
+          test -n "$new" && test "$new" = "$cur"
+          gh release view apk-test >/dev/null 2>&1 || gh release create apk-test --prerelease --target "$GITHUB_SHA" --title "APK de test (automatique)" --notes "Version d essai, a surveiller. Ne pas desinstaller l application."
+          gh release upload apk-test releve-clavier-test.apk --clobber
+          echo "PUBLISHED apk-test"
+
   emulator:
     runs-on: ubuntu-latest
     if: contains(fromJSON('["rv2-bridge","v157-archive-cycle","v157-on-align-rv2","v158-early-skip","v159-resume","v160-safe","v161-inhabite","v162-search","v163-cycle-guard","v164-placer","v165-ann-retry"]'), github.ref_name)
