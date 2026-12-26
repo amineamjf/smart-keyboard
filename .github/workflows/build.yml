@@ -140,7 +140,7 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Unit tests (RV2 table merge)
-        run: gradle testDebugUnitTest --no-daemon --tests '*MergeRv2Test' --tests '*CycleArchiveTest' --tests '*MirrorIdxTest' --tests '*EarlyRuleTest' --tests '*ResumePointTest' --tests '*InhabiteCodeTest' --tests '*PlacementsTest' --tests '*ImportStatusTest' 2>&1 | tee unit.log
+        run: gradle testDebugUnitTest --no-daemon --tests '*MergeRv2Test' --tests '*CycleArchiveTest' --tests '*MirrorIdxTest' --tests '*EarlyRuleTest' --tests '*ResumePointTest' --tests '*InhabiteCodeTest' --tests '*PlacementsTest' --tests '*ImportStatusTest' --tests '*AutoGuardTest' 2>&1 | tee unit.log
       - name: Publish unit test result
         if: always()
         continue-on-error: true

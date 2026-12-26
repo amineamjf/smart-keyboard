@@ -4144,36 +4144,32 @@ public class ScanService extends AccessibilityService {
     private void aFail(int status, String msg) {
         slowLeft = 8;
         log("ECHEC: " + msg + " | ecran: " + screenSummary());
-        if (status == Meters.ERROR && autoRunning && !aSingle && aRetries < 3 && retryable(msg)) {
+        boolean onReleve = false;
+        try {
+            AccessibilityNodeInfo r = getRootInActiveWindow();
+            onReleve = r != null && APP.equals(String.valueOf(r.getPackageName()))
+                    && findId(r, "modelInputIdx", 0) != null;
+        } catch (Exception ignored) {
+        }
+        if (status == Meters.ERROR && autoRunning && !aSingle && aRetries < 3 && retryable(msg)
+                && AutoGuard.mayRetry(onReleve)) {
             aRetries++;
             log("[" + aId + "] nouvel essai " + aRetries + "/3");
-            try {
-                AccessibilityNodeInfo r = getRootInActiveWindow();
-                if (r == null || findId(r, "modelInputIdx", 0) == null) {
-                    performGlobalAction(GLOBAL_ACTION_BACK);
-                }
-            } catch (Exception ignored) {
-            }
             aSeen.remove(aId);
             aGo(A_READ, 1000);
             return;
         }
         aMark(status, status == Meters.ERROR ? SKIP_TAG + msg : msg);
-        if (status == Meters.ERROR && autoRunning && !aSingle && aFailRun < 3 && skippable(msg)) {
-            // un compteur en echec ne doit pas arreter toute la passe: on le signale et on passe au suivant
+        if (status == Meters.ERROR && autoRunning && !aSingle && aFailRun < 3 && skippable(msg)
+                && AutoGuard.maySkip(aRow, onReleve)) {
+            // un compteur ordinaire en echec ne doit pas arreter toute la passe: on le signale et on passe au suivant
             aFailRun++;
             log("[" + aId + "] echec ignore (" + aFailRun + "/3 de suite), on passe au suivant");
-            try {
-                AccessibilityNodeInfo r = getRootInActiveWindow();
-                if (r == null || findId(r, "modelInputIdx", 0) == null) {
-                    performGlobalAction(GLOBAL_ACTION_BACK);
-                }
-            } catch (Exception ignored) {
-            }
             aRetries = 0;
             aGo(A_CLEAR, 900);
             return;
         }
+        if (autoRunning && !aSingle) toast("Automatique arrete sur le compteur " + aId + ": a terminer a la main");
         autoStop(msg);
     }
 
@@ -4517,7 +4513,8 @@ public class ScanService extends AccessibilityService {
                 return;
             }
             log("options vues: " + texts);
-            performGlobalAction(GLOBAL_ACTION_BACK);
+            // "retour" seulement si une liste couvre l'ecran Releve (sinon on quitterait le compteur)
+            if (!ann || findId(root, "modelInputIdx", 0) == null) performGlobalAction(GLOBAL_ACTION_BACK);
             if (ann && aAnRetry < 1) {
                 // la liste s'est ouverte mais le choix n'y a pas ete vu (ecran en transition): on referme et on rouvre une fois
                 aAnRetry++;
@@ -4526,8 +4523,8 @@ public class ScanService extends AccessibilityService {
                 return;
             }
             if (ann) {
-                aMark(Meters.UNKNOWN, SKIP_TAG + "annotation inconnue: " + wanted);
-                aGo(A_AN_BACK, 700);
+                // jamais de passage au suivant: ce compteur reste a traiter a l'ecran
+                aFail(Meters.UNKNOWN, "STOP: annotation introuvable dans la liste: " + wanted);
             } else {
                 aFail(Meters.UNKNOWN, "STOP: anomalie inconnue: " + wanted
                         + " (ecran de cloture ouvert, a terminer a la main)");
