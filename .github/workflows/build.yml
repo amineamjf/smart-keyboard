@@ -74,7 +74,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
 
       - name: Publish APK as a direct download (release apk-latest)
-        if: contains(fromJSON('["rv2-bridge","v157-archive-cycle","v157-on-align-rv2","v158-early-skip","v159-resume","v160-safe","v161-inhabite"]'), github.ref_name)
+        if: contains(fromJSON('["rv2-bridge","v157-archive-cycle","v157-on-align-rv2","v158-early-skip","v159-resume","v160-safe","v161-inhabite","v162-search"]'), github.ref_name)
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,7 +85,7 @@ jobs:
 
   emulator:
     runs-on: ubuntu-latest
-    if: contains(fromJSON('["rv2-bridge","v157-archive-cycle","v157-on-align-rv2","v158-early-skip","v159-resume","v160-safe","v161-inhabite"]'), github.ref_name)
+    if: contains(fromJSON('["rv2-bridge","v157-archive-cycle","v157-on-align-rv2","v158-early-skip","v159-resume","v160-safe","v161-inhabite","v162-search"]'), github.ref_name)
     needs: build
     continue-on-error: true
     steps:
@@ -128,7 +128,7 @@ jobs:
 
   unit:
     runs-on: ubuntu-latest
-    if: contains(fromJSON('["rv2-bridge","v157-archive-cycle","fix/align-rv2","v157-on-align-rv2","v158-early-skip","v159-resume","v160-safe","v161-inhabite"]'), github.ref_name)
+    if: contains(fromJSON('["rv2-bridge","v157-archive-cycle","fix/align-rv2","v157-on-align-rv2","v158-early-skip","v159-resume","v160-safe","v161-inhabite","v162-search"]'), github.ref_name)
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4

@@ -2851,6 +2851,12 @@ public class ScanService extends AccessibilityService {
             ensureLoaded(this);
             AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root == null || !APP.equals(String.valueOf(root.getPackageName()))) return true;
+            // Recherche d'un compteur (ou tout ecran sans champ "nouvel index"): ce qu'on tape n'est PAS un index,
+            // on ne valide jamais tout seul (sinon le numero cherche serait envoye comme index quand l'ecran Releve s'ouvre).
+            if (findId(root, "searchInput", 0) != null || findId(root, "modelInputIdx", 0) == null) {
+                log("OK auto annule: ecran de recherche ou sans champ index");
+                return false;
+            }
             String id = readMeterId(root);
             Meters.Row r = id.isEmpty() ? null : lookupRow(root, id);
             if (r == null || !r.oldIdx.matches("\\d{1,9}") || !v.matches("\\d{1,9}")) {
