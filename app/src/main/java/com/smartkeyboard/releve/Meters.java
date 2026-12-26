@@ -1374,33 +1374,44 @@ public final class Meters {
         return s.split("\u0001", -1);
     }
 
-    public static synchronized void save(File f) {
+    public static synchronized boolean save(File f) {
         File tmp = new File(f.getPath() + ".tmp");
-        try (Writer w = new java.io.BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), "UTF-8"), 65536)) {
-            w.write("#H\t" + joinCells(HEADS) + "\n");
-            w.write("#T\t" + clean(lastTournee) + "\n");
-            String stamp = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale.FRANCE)
-                    .format(new java.util.Date());
-            for (Row r : ROWS) {
-                if (r.newIdx == null || r.newIdx.isEmpty()) r.readAt = "";
-                else if (r.readAt == null || r.readAt.isEmpty()) {
-                    // un nouvel index vient d'etre saisi (ou importe avec sa propre date): on date la saisie
-                    r.readAt = colValue(r, "DATE HEURE*").isEmpty() ? stamp : "?";
+        try {
+            File parent = f.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) return false;
+            try (java.io.FileOutputStream fos = new FileOutputStream(tmp);
+                 Writer w = new java.io.BufferedWriter(new OutputStreamWriter(fos, "UTF-8"), 65536)) {
+                w.write("#H\t" + joinCells(HEADS) + "\n");
+                w.write("#T\t" + clean(lastTournee) + "\n");
+                String stamp = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale.FRANCE)
+                        .format(new java.util.Date());
+                for (Row r : ROWS) {
+                    if (r.newIdx == null || r.newIdx.isEmpty()) r.readAt = "";
+                    else if (r.readAt == null || r.readAt.isEmpty()) {
+                        r.readAt = colValue(r, "DATE HEURE*").isEmpty() ? stamp : "?";
+                    }
+                    w.write(clean(r.compteur) + "\t" + clean(r.client) + "\t" + clean(r.contrat) + "\t"
+                            + clean(r.oldIdx) + "\t" + clean(r.newIdx) + "\t" + clean(r.anomaly) + "\t"
+                            + clean(r.annotation) + "\t" + r.status + "\t" + clean(r.note) + "\t"
+                            + (r.extra ? "1" : "0") + "\t" + joinCells(r.cols) + "\t" + clean(r.warn) + "\t"
+                            + clean(r.tournee) + "\t" + clean(r.added) + "\t" + clean(r.photos) + "\t"
+                            + clean(r.address) + "\t" + clean(r.readAt) + "\n");
                 }
-                w.write(clean(r.compteur) + "\t" + clean(r.client) + "\t" + clean(r.contrat) + "\t"
-                        + clean(r.oldIdx) + "\t" + clean(r.newIdx) + "\t" + clean(r.anomaly) + "\t"
-                        + clean(r.annotation) + "\t" + r.status + "\t" + clean(r.note) + "\t"
-                        + (r.extra ? "1" : "0") + "\t" + joinCells(r.cols) + "\t" + clean(r.warn) + "\t"
-                        + clean(r.tournee) + "\t" + clean(r.added) + "\t" + clean(r.photos) + "\t"
-                        + clean(r.address) + "\t" + clean(r.readAt) + "\n");
+                w.flush();
+                fos.getFD().sync();
             }
-            w.flush();
-            w.close();
-            if (!tmp.renameTo(f)) {
-                f.delete();
-                tmp.renameTo(f);
+            try {
+                java.nio.file.Files.move(tmp.toPath(), f.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                java.nio.file.Files.move(tmp.toPath(), f.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
-        } catch (Exception ignored) {
+            return f.isFile() && f.length() > 0;
+        } catch (Exception e) {
+            try { tmp.delete(); } catch (Throwable ignored) { }
+            return false;
         }
     }
 
