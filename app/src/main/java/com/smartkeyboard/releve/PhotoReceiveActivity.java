@@ -102,7 +102,8 @@ public class PhotoReceiveActivity extends Activity {
             }
             newCycleIfAny(rvCycle);
             int[] c = Meters.mergeRv2(arr);
-            if (c[0] + c[1] > 0 || cycleChanged) ScanService.saveTable(this);
+            int placed = Placements.applyAll(this);   // les compteurs places a la main reprennent leur place
+            if (c[0] + c[1] > 0 || cycleChanged || placed > 0) ScanService.saveTable(this);
             setResult(RESULT_OK, new Intent().putExtra("added", c[0]).putExtra("updated", c[1])
                     .putExtra("conflicts", c[2]).putExtra("count", arr.length()));
         } catch (Throwable ignored) {
@@ -128,6 +129,7 @@ public class PhotoReceiveActivity extends Activity {
                 } else {
                     AutoBackup.forceAndWait(app);
                     int[] c = Meters.mergeRv2(arr);
+                    Placements.applyAll(app);
                     added = c[0];
                     int[] m = Meters.mirrorIdx(arr);
                     aligned = m[0];

@@ -871,6 +871,17 @@ public final class Meters {
         }
     }
 
+    /** Met la ligne r juste apres la ligne `after` (la retire d'abord de son ancienne place) et la reference. */
+    public static synchronized boolean insertAfter(Row r, Row after) {
+        if (r == null || after == null || r == after) return false;
+        ROWS.remove(r);
+        int to = ROWS.indexOf(after);
+        if (to < 0) return false;
+        ROWS.add(to + 1, r);
+        MAP.put(r.key, r);
+        return true;
+    }
+
     /** Vide le tableau (apres archivage d'un cycle). */
     public static synchronized void resetTable() {
         ROWS.clear();

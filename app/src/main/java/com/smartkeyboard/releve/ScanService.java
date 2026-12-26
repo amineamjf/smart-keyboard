@@ -400,10 +400,19 @@ public class ScanService extends AccessibilityService {
             return "Ouvrez d'abord le compteur dans l'application";
         }
         String id = readMeterId(root);
-        Meters.Row r = id.isEmpty() ? null : Meters.find(id);
-        if (r == null) return "Ce compteur n'est pas dans le tableau";
+        if (id.isEmpty()) return "Compteur illisible a l'ecran";
         Meters.Row last = lastRow();
         if (last == null) return "Aucun compteur saisi: saisissez d'abord un compteur";
+        Meters.Row r = Meters.find(id);
+        if (r == null) {
+            // compteur absent du tableau: on l'ajoute a la base, puis on le place apres le dernier
+            ensureLoaded(this);
+            String label = meterLabel(root);
+            int li = label.indexOf(':');
+            String shown = li >= 0 ? label.substring(li + 1).trim() : label;
+            r = Meters.addExtra(shown.isEmpty() ? id : shown, id);
+            log("PLACER: compteur absent du tableau, ajoute: " + id);
+        }
         if (r == last) return "C'est deja le dernier compteur saisi";
         int from = Meters.ROWS.indexOf(r);
         Meters.ROWS.remove(r);
@@ -414,6 +423,8 @@ public class ScanService extends AccessibilityService {
         }
         Meters.ROWS.add(to + 1, r);
         inheritTour(r, last);
+        becomeBaseRow(r);
+        Placements.put(new java.io.File(getFilesDir(), Placements.FILE), r, last.key);
         undoRow = r;
         undoIndex = from;
         saveTable(this);
@@ -437,11 +448,25 @@ public class ScanService extends AccessibilityService {
         }
         Meters.ROWS.add(to + 1, r);
         inheritTour(r, last);
+        becomeBaseRow(r);
+        Placements.put(new java.io.File(getFilesDir(), Placements.FILE), r, last.key);
         undoRow = r;
         undoIndex = from;
         saveTable(this);
         log("DEPLACE: " + r.key + " place apres " + last.key + " (saisie rapide)");
         return "plac\u00E9 apr\u00E8s " + last.key + ", position " + (to + 2);
+    }
+
+    /** Un compteur place a la main fait desormais partie de la base: il n'est plus "absent du tableau". */
+    private void becomeBaseRow(Meters.Row r) {
+        try {
+            if (r == null || !r.extra) return;
+            r.extra = false;
+            if (r.status == Meters.EXTRA && (r.newIdx == null || r.newIdx.trim().isEmpty())) r.status = Meters.NEW;
+            if (r.note != null && r.note.startsWith("absent du tableau")) r.note = "place a la main";
+            r.added = "PLACE";
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Un compteur place apres un autre et sans tournee prend la tournee du compteur qui le precede. */
@@ -463,6 +488,7 @@ public class ScanService extends AccessibilityService {
         Meters.ROWS.remove(undoRow);
         Meters.ROWS.add(Math.min(undoIndex, Meters.ROWS.size()), undoRow);
         String k = undoRow.key;
+        Placements.remove(new java.io.File(getFilesDir(), Placements.FILE), k);
         undoRow = null;
         undoIndex = -1;
         saveTable(this);
