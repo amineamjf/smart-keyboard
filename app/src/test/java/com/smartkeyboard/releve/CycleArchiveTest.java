@@ -36,4 +36,13 @@ public class CycleArchiveTest {
         assertEquals("2026-11", Meters.cycleOf(CycleArchive.isoOfLocal("17/12/2026 23:59"), CycleArchive.CUT));
         assertEquals("2025-12", Meters.cycleOf(CycleArchive.isoOfLocal("05/01/2026 10:00"), CycleArchive.CUT));
     }
+
+    @Test
+    public void rv2BehindWhenOlderCycle() {
+        assertEquals(true, CycleArchive.rv2Behind("2026-12", "2027-01"));
+        assertEquals(false, CycleArchive.rv2Behind("2027-01", "2027-01"));
+        assertEquals(false, CycleArchive.rv2Behind("2027-02", "2027-01"));
+        assertEquals(false, CycleArchive.rv2Behind(null, "2027-01"));
+        assertEquals(false, CycleArchive.rv2Behind("2026-12", ""));
+    }
 }

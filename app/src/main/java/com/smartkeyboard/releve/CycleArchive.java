@@ -106,4 +106,11 @@ final class CycleArchive {
             return "Archivage impossible: rien n'a \u00E9t\u00E9 modifi\u00E9.";
         }
     }
+
+    /** Vrai si le cycle envoye par Smart RV2 (AAAA-MM) est plus ancien que celui d'ici: RV2 n'est pas encore archive. */
+    static boolean rv2Behind(String rv2Cycle, String cur) {
+        if (rv2Cycle == null || cur == null) return false;
+        if (rv2Cycle.length() != 7 || cur.length() != 7) return false;
+        return rv2Cycle.compareTo(cur) < 0;
+    }
 }

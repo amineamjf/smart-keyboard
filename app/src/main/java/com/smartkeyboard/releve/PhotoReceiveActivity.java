@@ -90,7 +90,17 @@ public class PhotoReceiveActivity extends Activity {
                 mirrorFromRv2(arr);   // alignement complet sur RV2 (copie de sauvegarde d'abord), en arriere-plan
                 return;
             }
-            newCycleIfAny(in.getStringExtra("cycle"));
+            String rvCycle = in.getStringExtra("cycle");
+            // Releve Clavier a archive son tableau (nouveau cycle) mais Smart RV2 non: ses anciennes lectures ne doivent
+            // PAS revenir dans le tableau neuf. On attend que RV2 soit archive aussi.
+            if (CycleArchive.rv2Behind(rvCycle, getSharedPreferences("cycle", MODE_PRIVATE).getString("cur", ""))) {
+                setResult(RESULT_OK, new Intent().putExtra("added", 0).putExtra("updated", 0)
+                        .putExtra("conflicts", 0).putExtra("count", arr.length()).putExtra("behind", true));
+                finish();
+                overridePendingTransition(0, 0);
+                return;
+            }
+            newCycleIfAny(rvCycle);
             int[] c = Meters.mergeRv2(arr);
             if (c[0] + c[1] > 0 || cycleChanged) ScanService.saveTable(this);
             setResult(RESULT_OK, new Intent().putExtra("added", c[0]).putExtra("updated", c[1])
