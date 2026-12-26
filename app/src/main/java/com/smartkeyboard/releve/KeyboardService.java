@@ -829,7 +829,7 @@ public class KeyboardService extends InputMethodService {
         if (stTop == null) return;
         float dn = getResources().getDisplayMetrics().density;
         updateGauge(alert);
-        boolean conso = !alert && !cam && stripAnomaly();
+        boolean conso = !alert && !cam && !ScanService.autoRunning && stripAnomaly();
         if (!(alert || cam || conso)) {
             stTop.setVisibility(View.GONE);
             return;
@@ -1691,7 +1691,7 @@ public class KeyboardService extends InputMethodService {
 
     /** Carte d'analyse a la place du clavier; back = vue a restaurer (null: clavier principal). */
     private void showConso(Meters.Row r, String typed, final View back) {
-        if (r == null) return;
+        if (r == null || ScanService.autoRunning) return;
         try {
             quickOpen = true;   // pas de lecture de l'ecran tant que la carte est ouverte
             autoHandler.removeCallbacks(autoSubmit);

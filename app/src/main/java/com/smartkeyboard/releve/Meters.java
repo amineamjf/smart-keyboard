@@ -1303,12 +1303,9 @@ public final class Meters {
                         r.photos = cell(row, cPh);
                         if (r.status == UNLISTED) r.added = "import";
                     }
-                    // une ligne qui arrive avec un "Nouvel index" est un compteur deja releve (fichier exporte puis reimporte)
-                    if (!r.newIdx.isEmpty() && r.status == NEW) {
-                        r.status = SENT;
-                        r.readAt = "?";
-                        if (r.note == null || r.note.isEmpty()) r.note = "relev\u00E9 d\u00E9j\u00E0 pr\u00E9sent dans le fichier import\u00E9";
-                    }
+                    // Un "Nouvel index" dans le fichier n'est PAS un envoi: la ligne reste "pas encore vu" et l'automatique
+                    // la traite. Seule la colonne Statut (fichier exporte par l'application) peut dire "envoye".
+                    if (!r.newIdx.isEmpty() && r.status == NEW) r.readAt = "?";
                     r.cols = new String[row.length];
                     for (int j = 0; j < row.length; j++) r.cols[j] = row[j] == null ? "" : row[j].trim();
                     tmpRows.add(r);
@@ -1397,6 +1394,8 @@ public final class Meters {
         if (s == null || s.isEmpty()) return new String[0];
         return s.split("\u0001", -1);
     }
+
+    private static final String IMPORT_ONLY_NOTE = "relev\u00E9 d\u00E9j\u00E0 pr\u00E9sent dans le fichier import\u00E9";
 
     /** Tableau dont la derniere lecture a echoue: on ne l'ecrase pas tant qu'il n'a pas ete relu. */
     static volatile String unreadableFile = null;
@@ -1490,6 +1489,11 @@ public final class Meters {
                 if (p.length > 15) r.address = p[15];
                 if (p.length > 16) r.readAt = p[16];
                 else if (!r.newIdx.isEmpty()) r.readAt = "?"; // ancien fichier: heure inconnue, on n'invente rien
+                // marquees "envoye" par le seul import (un vrai envoi remplace toujours cette note)
+                if (r.status == SENT && IMPORT_ONLY_NOTE.equals(r.note)) {
+                    r.status = NEW;
+                    r.note = "";
+                }
                 tmpRows.add(r);
                 tmpMap.put(r.key, r);
             }

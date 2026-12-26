@@ -3976,6 +3976,11 @@ public class ScanService extends AccessibilityService {
             toast("Aucun compteur suspect a confirmer");
             return;
         }
+        handler.removeCallbacks(gotoStep);
+        handler.removeCallbacks(followCheck);
+        following = false;
+        gotoKey = null;
+        afterGoto = null;
         aForce = force;
         aRetries = 0;
         stopFlag = false;
@@ -4045,9 +4050,17 @@ public class ScanService extends AccessibilityService {
     }
 
     /** Ligne du tableau pour l'ecran courant: par numero, sinon par nom/adresse (compteur remplace). */
+    private final java.util.HashSet<String> partialAlias = new java.util.HashSet<>();
+
+    /** Vrai si, en automatique, ce numero n'est connu que par un rapprochement partiel: on ne s'y fie pas. */
+    private boolean partialOnly(String id) {
+        return autoRunning && partialAlias.contains(id);
+    }
+
     private Meters.Row lookupRow(AccessibilityNodeInfo root, String id) {
         if (id == null || id.isEmpty()) return null;
-        Meters.Row r = Meters.find(id);
+        if (partialOnly(id)) missId = "";
+        Meters.Row r = partialOnly(id) ? null : Meters.find(id);
         if (r != null) {
             if (!Meters.key(r.compteur).equals(Meters.key(id))) {
                 if (!id.equals(aliasLogId)) log("ancien numero " + id + " -> ligne " + r.compteur);
@@ -4072,9 +4085,10 @@ public class ScanService extends AccessibilityService {
             try { Meters.addAlias(Meters.key(id), r2); } catch (Exception ignored) { }
             log("retrouve par nom: " + id + " -> " + r2.compteur);
         }
-        if (r2 == null) {
+        if (r2 == null && !autoRunning) {
             r2 = Meters.matchIncomplete(id, screenValue(root, "CONTRAT"), null);
             if (r2 != null) {
+                partialAlias.add(id);
                 r2.warn = "numero partiel " + id + " -> " + r2.compteur;
                 try { Meters.addAlias(Meters.key(id), r2); } catch (Exception ignored) { }
                 log("retrouve par contrat/numero partiel: " + id + " -> " + r2.compteur);
