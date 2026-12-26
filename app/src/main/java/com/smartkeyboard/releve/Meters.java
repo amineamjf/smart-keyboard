@@ -1283,12 +1283,10 @@ public final class Meters {
                         r.photos = cell(row, cPh);
                         if (r.status == UNLISTED) r.added = "import";
                     }
-                    // une ligne qui arrive avec un "Nouvel index" est un compteur deja releve (fichier exporte puis reimporte)
-                    if (!r.newIdx.isEmpty() && r.status == NEW) {
-                        r.status = SENT;
-                        r.readAt = "?";
-                        if (r.note == null || r.note.isEmpty()) r.note = "relev\u00E9 d\u00E9j\u00E0 pr\u00E9sent dans le fichier import\u00E9";
-                    }
+                    // Un "Nouvel index" dans le fichier n'est PAS un envoi: la ligne reste "pas encore vu" et l'automatique
+                    // la traite. Seule la colonne Statut (fichier exporte par l'application) peut dire "envoye".
+                    repairImportOnlySent(r);
+                    if (!r.newIdx.isEmpty() && r.status == NEW) r.readAt = "?";
                     r.cols = new String[row.length];
                     for (int j = 0; j < row.length; j++) r.cols[j] = row[j] == null ? "" : row[j].trim();
                     tmpRows.add(r);
@@ -1374,6 +1372,29 @@ public final class Meters {
         return s.split("\u0001", -1);
     }
 
+    static final String IMPORT_ONLY_NOTE = "relev\u00E9 d\u00E9j\u00E0 pr\u00E9sent dans le fichier import\u00E9";
+
+    /**
+     * Ligne marquee "envoye" par le seul import: on la remet a traiter. Un vrai envoi remplace toute la note; la
+     * synchronisation RV2 ou l'ecran Localisation ne font qu'y AJOUTER du texte apres " | " (conserve ici).
+     */
+    static void repairImportOnlySent(Row r) {
+        if (r.status != SENT || r.note == null) return;
+        if (r.note.equals(IMPORT_ONLY_NOTE)) r.note = "";
+        else if (r.note.startsWith(IMPORT_ONLY_NOTE + " | ")) r.note = r.note.substring(IMPORT_ONLY_NOTE.length() + 3);
+        else return;
+        r.status = NEW;
+    }
+
+    /**
+     * Index que l'automatique doit saisir: le nouvel index, sinon l'ancien pour un local inhabite (y compris les
+     * autres orthographes du code). "" = rien a envoyer.
+     */
+    static String indexToSend(Row r) {
+        if (!r.newIdx.isEmpty()) return r.newIdx;
+        return isInhabiteCode(r.annotation) ? r.oldIdx : "";
+    }
+
     public static synchronized void save(File f) {
         File tmp = new File(f.getPath() + ".tmp");
         try (Writer w = new java.io.BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), "UTF-8"), 65536)) {
@@ -1451,6 +1472,7 @@ public final class Meters {
                 if (p.length > 15) r.address = p[15];
                 if (p.length > 16) r.readAt = p[16];
                 else if (!r.newIdx.isEmpty()) r.readAt = "?"; // ancien fichier: heure inconnue, on n'invente rien
+                repairImportOnlySent(r);
                 tmpRows.add(r);
                 tmpMap.put(r.key, r);
             }
