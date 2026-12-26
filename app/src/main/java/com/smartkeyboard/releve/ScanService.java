@@ -1230,7 +1230,8 @@ public class ScanService extends AccessibilityService {
             Meters.Row rr = lookupRow(root, subKey);
             subRowRef = rr;
             if (rr != null && sameNumber(rr.oldIdx, value)) {
-                if (!Meters.noAnomaly(rr.anomaly)) {
+                if (Meters.isInhabiteCode(rr.anomaly) && Meters.noAnnotation(rr.annotation)) rr.annotation = "LOCAL INHABITE";
+                if (!Meters.noAnomaly(rr.anomaly) && !Meters.isInhabiteCode(rr.anomaly)) {
                     clearField(field);
                     return startFromRow(rr, subKey, value, false);
                 }
@@ -4251,7 +4252,13 @@ public class ScanService extends AccessibilityService {
                 log("[" + id + "] en retard: " + dd + " j, saisi quand meme");
             }
         }
-        boolean hasAnom = !Meters.noAnomaly(r.anomaly);
+        // Smart RV2 envoie "Local inhabite" dans le champ anomalie (code INHABITE): c'est une ANNOTATION
+        // (index = ancien index), pas une anomalie a chercher dans la liste des anomalies.
+        if (Meters.isInhabiteCode(r.anomaly) && Meters.noAnnotation(r.annotation)) {
+            r.annotation = "LOCAL INHABITE";
+            log("[" + id + "] RV2: local inhabite traite comme annotation");
+        }
+        boolean hasAnom = !Meters.noAnomaly(r.anomaly) && !Meters.isInhabiteCode(r.anomaly);
         boolean hasAnnot = !Meters.noAnnotation(r.annotation);
 
         if (hasAnom) {

@@ -103,6 +103,13 @@ public final class Meters {
                 || n.equals("AUCUNE ANNOTATION");
     }
 
+    /** Code "Local inhabite" tel qu'envoye par Smart RV2 dans le champ anomalie (INHABITE, 03-LOCAL INHABITE...). */
+    public static boolean isInhabiteCode(String s) {
+        String n = stripCode(norm(s));
+        return n.equals("INHABITE") || n.equals("LOCAL INHABITE") || n.equals("LOCAL INHABITIE")
+                || n.equals("LOCAL INABITIE") || n.equals("LOCAL INABITE");
+    }
+
     public static boolean isLocalInhabite(String s) {
         return stripCode(norm(s)).equals("LOCAL INHABITE");
     }

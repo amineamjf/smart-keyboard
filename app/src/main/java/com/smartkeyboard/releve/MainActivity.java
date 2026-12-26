@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 160 (Icone photo petite, saut tot desactive)";
+    private static final String VERSION = "Version 161 (Local inhabite RV2)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;
