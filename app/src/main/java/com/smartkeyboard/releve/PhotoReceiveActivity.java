@@ -280,7 +280,7 @@ public class PhotoReceiveActivity extends Activity {
     private static boolean partOfArchiveValid(java.io.File archive, java.io.File current) throws Exception {
         if (!archive.isFile() || archive.length() == 0) return false;
         // If current is already empty, this can be a retry after reset but before cycle preference commit.
-        if (current.isFile() && current.length() <= 64) return true;
+        if (Meters.ROWS.isEmpty()) return true;
         return sameFile(archive, current);
     }
 
