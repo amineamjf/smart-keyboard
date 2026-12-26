@@ -18,6 +18,9 @@ import java.util.ArrayList;
  */
 public class PhotoReceiveActivity extends Activity {
     static final String RV2 = "com.smartrv.app2";
+    /** Une seule reception de tableau (hors mirror) a la fois. */
+    private static final java.util.concurrent.atomic.AtomicBoolean RECEIVING =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     @Override
     protected void onCreate(Bundle b) {
@@ -83,6 +86,7 @@ public class PhotoReceiveActivity extends Activity {
     }
 
     private void receiveTableInBackground(Intent in) {
+        boolean owner = false;
         try {
             ClipData cd = in.getClipData();
             if (cd == null || cd.getItemCount() == 0) {
@@ -97,6 +101,11 @@ public class PhotoReceiveActivity extends Activity {
             org.json.JSONArray arr = new org.json.JSONArray(new String(raw, "UTF-8"));
             if (in.getBooleanExtra("mirror", false)) {
                 mirrorFromRv2(arr);
+                return;
+            }
+            owner = RECEIVING.compareAndSet(false, true);
+            if (!owner) {
+                finishTableReceive(null);   // RESULT_CANCELED: Smart RV2 pourra renvoyer
                 return;
             }
             String rvCycle = in.getStringExtra("cycle");
@@ -115,10 +124,19 @@ public class PhotoReceiveActivity extends Activity {
             int[] c = Meters.mergeRv2(arr);
             int placed = Placements.applyAll(this);
             if (c[0] + c[1] > 0 || cycleChanged || placed > 0) ScanService.saveTable(this);
-            finishTableReceive(new Intent().putExtra("added", c[0]).putExtra("updated", c[1])
-                    .putExtra("conflicts", c[2]).putExtra("count", arr.length()));
+            Intent result = new Intent().putExtra("added", c[0]).putExtra("updated", c[1])
+                    .putExtra("conflicts", c[2]).putExtra("count", arr.length());
+            if (cycleChanged && android.os.Build.VERSION.SDK_INT < 29) {
+                result.putExtra("no_shared_backup", true);
+                runOnUiThread(() -> android.widget.Toast.makeText(getApplicationContext(),
+                        "Nouveau cycle: copie gard\u00E9e seulement dans l'application (pas dans Documents).",
+                        android.widget.Toast.LENGTH_LONG).show());
+            }
+            finishTableReceive(result);
         } catch (Throwable ignored) {
             finishTableReceive(null);
+        } finally {
+            if (owner) RECEIVING.set(false);
         }
     }
 
@@ -245,16 +263,25 @@ public class PhotoReceiveActivity extends Activity {
         }
         if (cycle.compareTo(cur) <= 0) return CYCLE_UNCHANGED;
         try {
+            java.io.File src = new java.io.File(getFilesDir(), "table.tsv");
+            // Tableau vide en memoire mais pas sur le disque (chargement rate): ne rien ecraser.
+            if (Meters.ROWS.isEmpty() && src.isFile()
+                    && AutoBackup.tableRows(java.nio.file.Files.readAllBytes(src.toPath())) > 0) return CYCLE_FAILED;
             // Vider d'abord la file des sauvegardes differees et persister la memoire courante.
             if (!ScanService.saveTableAndWait(this)) return CYCLE_FAILED;
-            if (!AutoBackup.forceAndVerify(this)) return CYCLE_FAILED;
-
-            java.io.File src = new java.io.File(getFilesDir(), "table.tsv");
             if (!src.isFile()) return CYCLE_FAILED;
+            byte[] snapshot = sha256(src);   // etat de reference de ROWS pour toute la suite
+            if (!AutoBackup.forceAndVerify(this)) return CYCLE_FAILED;
             java.io.File dir = new java.io.File(getFilesDir(), "archive");
             if (!dir.isDirectory() && !dir.mkdirs()) return CYCLE_FAILED;
             java.io.File dst = new java.io.File(dir, "table_" + cur + ".tsv");
-            java.io.File part = new java.io.File(dir, "table_" + cur + ".tsv.part");
+            // Une archive differente existe deja (tentative abandonnee...): nom libre suivant, jamais d'ecrasement.
+            if (!Meters.ROWS.isEmpty()) {
+                for (int i = 2; dst.exists() && !sameFile(src, dst); i++) {
+                    dst = new java.io.File(dir, "table_" + cur + "_" + i + ".tsv");
+                }
+            }
+            java.io.File part = new java.io.File(dir, dst.getName() + ".part");
 
             if (dst.exists()) {
                 // Reprise apres انقطاع: لا نكتب فوق الأرشيف؛ نقبل فقط ملفاً سابقاً سليماً.
@@ -277,21 +304,55 @@ public class PhotoReceiveActivity extends Activity {
                 if (!sameFile(src, dst)) return CYCLE_FAILED;
             }
 
+            // Verification finale puis vidage d'un seul tenant sur le thread UI: les saisies (ecran, clavier,
+            // service) ne peuvent pas s'intercaler. Les fils d'arriere-plan sans verrou restent possibles.
+            final java.io.File archived = dst;
+            java.util.concurrent.FutureTask<Integer> swap = new java.util.concurrent.FutureTask<>(
+                    () -> swapTable(sp, cur, cycle, src, archived, snapshot));
+            runOnUiThread(swap);
+            return swap.get();   // sans delai limite: un abandon laisserait le vidage s'executer plus tard
+        } catch (Throwable t) {
+            return CYCLE_FAILED;
+        }
+    }
+
+    /** Sur le thread UI. Vide le tableau seulement s'il n'a pas change depuis la copie et l'archive. */
+    private int swapTable(android.content.SharedPreferences sp, String cur, String cycle, java.io.File src,
+                          java.io.File archive, byte[] snapshot) throws Exception {
+        synchronized (Meters.class) {
+            if (ScanService.autoRunning) return CYCLE_FAILED;
+            final boolean hadRows = !Meters.ROWS.isEmpty();
+            if (hadRows) {
+                java.io.File now = new java.io.File(getCacheDir(), "cycle_check.tsv");
+                try {
+                    if (!Meters.save(now)) return CYCLE_FAILED;
+                    byte[] live = sha256(now);
+                    if (!java.security.MessageDigest.isEqual(live, snapshot)
+                            || !java.security.MessageDigest.isEqual(live, sha256(archive))) return CYCLE_FAILED;
+                } finally {
+                    now.delete();
+                }
+            }
             Meters.resetTable();
             if (!Meters.save(src)) {
-                Meters.load(dst); // garder l'ancien tableau visible si l'ecriture du tableau vide echoue
+                if (hadRows) Meters.load(archive); // garder l'ancien tableau visible si l'ecriture du vide echoue
                 return CYCLE_FAILED;
             }
             if (!sp.edit().putString("cur", cycle).commit()) {
-                Meters.load(dst);
-                Meters.save(src); // restaurer aussi le fichier courant si la preference n'a pas pu etre validee
+                sp.edit().putString("cur", cur).commit();
+                if (hadRows) {
+                    Meters.load(archive);
+                    Meters.save(src); // restaurer aussi le fichier courant si la preference n'a pas pu etre validee
+                }
                 return CYCLE_FAILED;
             }
             cycleChanged = true;
             return CYCLE_CHANGED;
-        } catch (Throwable t) {
-            return CYCLE_FAILED;
         }
+    }
+
+    private static byte[] sha256(java.io.File f) throws Exception {
+        return java.security.MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(f.toPath()));
     }
 
     private static boolean partOfArchiveValid(java.io.File archive, java.io.File current) throws Exception {
