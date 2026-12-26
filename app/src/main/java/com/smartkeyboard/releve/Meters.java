@@ -1404,7 +1404,7 @@ public final class Meters {
                 java.nio.file.Files.move(tmp.toPath(), f.toPath(),
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING,
                         java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+            } catch (java.io.IOException e) {
                 java.nio.file.Files.move(tmp.toPath(), f.toPath(),
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
