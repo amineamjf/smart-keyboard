@@ -99,6 +99,91 @@ public final class AutoBackup {
         }
     }
 
+    /**
+     * Copie complete synchrone et verifiee. Sur Android < 29, l'archive interne du cycle
+     * constitue la sauvegarde de securite; MediaStore n'est pas disponible ici.
+     */
+    public static boolean forceAndVerify(Context context) {
+        if (Build.VERSION.SDK_INT < 29) return true;
+        final Context c = context.getApplicationContext();
+        java.util.concurrent.FutureTask<Boolean> task = new java.util.concurrent.FutureTask<>(() -> {
+            Uri uri = null;
+            try {
+                byte[] zip = Backup.build(c);
+                if (!validZip(zip)) return false;
+                String name = "releve-auto-" + new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US)
+                        .format(new Date()) + ".zip";
+                ContentResolver cr = c.getContentResolver();
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(MediaStore.MediaColumns.MIME_TYPE, "application/zip");
+                cv.put(MediaStore.MediaColumns.RELATIVE_PATH, DIR);
+                cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                uri = cr.insert(MediaStore.Files.getContentUri("external"), cv);
+                if (uri == null) return false;
+                try (OutputStream os = cr.openOutputStream(uri, "w")) {
+                    if (os == null) throw new java.io.IOException("output stream unavailable");
+                    os.write(zip);
+                    os.flush();
+                }
+                byte[] check;
+                try (java.io.InputStream in = cr.openInputStream(uri)) {
+                    if (in == null) throw new java.io.IOException("cannot read saved backup");
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    byte[] buffer = new byte[65536];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    check = out.toByteArray();
+                }
+                if (!java.util.Arrays.equals(zip, check) || !validZip(check)) {
+                    cr.delete(uri, null, null);
+                    return false;
+                }
+                ContentValues ready = new ContentValues();
+                ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                if (cr.update(uri, ready, null, null) <= 0) {
+                    cr.delete(uri, null, null);
+                    return false;
+                }
+                SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                sp.edit().putLong("last", System.currentTimeMillis()).putString("lastName", name).commit();
+                prune(cr);
+                return true;
+            } catch (Throwable t) {
+                if (uri != null) {
+                    try { c.getContentResolver().delete(uri, null, null); } catch (Throwable ignored) { }
+                }
+                return false;
+            }
+        });
+        try {
+            EXEC.execute(task);
+            return task.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Throwable t) {
+            task.cancel(true);
+            return false;
+        }
+    }
+
+    private static boolean validZip(byte[] bytes) {
+        if (bytes == null || bytes.length < 64) return false;
+        boolean info = false, table = false;
+        try (java.util.zip.ZipInputStream in =
+                     new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
+            java.util.zip.ZipEntry entry;
+            byte[] buffer = new byte[32768];
+            while ((entry = in.getNextEntry()) != null) {
+                if ("info.txt".equals(entry.getName())) info = true;
+                if ("table.tsv".equals(entry.getName())) table = true;
+                while (in.read(buffer) != -1) { }
+                in.closeEntry();
+            }
+            return info && table;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** Texte pour l'ecran Reglages: derniere copie automatique. */
     public static String status(Context c) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
