@@ -3908,6 +3908,8 @@ public class ScanService extends AccessibilityService {
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /** Ecriture en arriere-plan (plusieurs demandes rapprochees = une seule ecriture): ne bloque plus le clavier. */
+    private static final Object TABLE_SAVE_LOCK = new Object();
+
     public static void saveTable(final android.content.Context c) {
         final java.io.File f = new java.io.File(c.getApplicationContext().getFilesDir(), "table.tsv");
         if (!SAVE_PENDING.compareAndSet(false, true)) return;
@@ -3915,11 +3917,34 @@ public class ScanService extends AccessibilityService {
             try {
                 Thread.sleep(400);
             } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
             }
-            SAVE_PENDING.set(false);
-            Meters.save(f);
-            AutoBackup.maybe(c);   // copie automatique dans Documents/Releve/Sauvegardes (survit a la desinstallation)
+            try {
+                synchronized (TABLE_SAVE_LOCK) {
+                    Meters.save(f);
+                }
+                AutoBackup.maybe(c);
+            } finally {
+                SAVE_PENDING.set(false);
+            }
         });
+    }
+
+    /** Sauvegarde synchrone apres toutes les ecritures deja en file; reservee aux transitions de cycle. */
+    public static boolean saveTableAndWait(final android.content.Context c) {
+        final java.io.File f = new java.io.File(c.getApplicationContext().getFilesDir(), "table.tsv");
+        java.util.concurrent.FutureTask<Boolean> task = new java.util.concurrent.FutureTask<>(() -> {
+            synchronized (TABLE_SAVE_LOCK) {
+                return Meters.save(f);
+            }
+        });
+        try {
+            SAVER.execute(task);
+            return task.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Throwable t) {
+            task.cancel(false);
+            return false;
+        }
     }
 
     private String modeName() {
