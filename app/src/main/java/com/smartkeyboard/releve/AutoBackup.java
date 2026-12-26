@@ -110,7 +110,7 @@ public final class AutoBackup {
             Uri uri = null;
             try {
                 byte[] zip = Backup.build(c);
-                if (!validZip(zip)) return false;
+                if (!validZip(zip, new java.io.File(c.getFilesDir(), "table.tsv"))) return false;
                 String name = "releve-auto-" + new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US)
                         .format(new Date()) + ".zip";
                 ContentResolver cr = c.getContentResolver();
@@ -135,7 +135,7 @@ public final class AutoBackup {
                     while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
                     check = out.toByteArray();
                 }
-                if (!java.util.Arrays.equals(zip, check) || !validZip(check)) {
+                if (!java.util.Arrays.equals(zip, check) || !validZip(check, new java.io.File(c.getFilesDir(), "table.tsv"))) {
                     cr.delete(uri, null, null);
                     return false;
                 }
@@ -165,8 +165,8 @@ public final class AutoBackup {
         }
     }
 
-    private static boolean validZip(byte[] bytes) {
-        if (bytes == null || bytes.length < 64) return false;
+    private static boolean validZip(byte[] bytes, java.io.File expectedTable) {
+        if (bytes == null || bytes.length < 64 || expectedTable == null || !expectedTable.isFile()) return false;
         boolean info = false, table = false;
         try (java.util.zip.ZipInputStream in =
                      new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
@@ -174,8 +174,21 @@ public final class AutoBackup {
             byte[] buffer = new byte[32768];
             while ((entry = in.getNextEntry()) != null) {
                 if ("info.txt".equals(entry.getName())) info = true;
-                if ("table.tsv".equals(entry.getName())) table = true;
-                while (in.read(buffer) != -1) { }
+                if ("table.tsv".equals(entry.getName())) {
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    byte[] archived = out.toByteArray();
+                    if (archived.length != expectedTable.length()) return false;
+                    try (java.io.FileInputStream current = new java.io.FileInputStream(expectedTable)) {
+                        java.io.ByteArrayOutputStream currentBytes = new java.io.ByteArrayOutputStream();
+                        while ((n = current.read(buffer)) != -1) currentBytes.write(buffer, 0, n);
+                        if (!java.util.Arrays.equals(archived, currentBytes.toByteArray())) return false;
+                    }
+                    table = true;
+                } else {
+                    while (in.read(buffer) != -1) { }
+                }
                 in.closeEntry();
             }
             return info && table;
