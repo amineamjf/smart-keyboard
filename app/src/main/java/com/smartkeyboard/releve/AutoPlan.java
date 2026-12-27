@@ -67,6 +67,16 @@ final class AutoPlan {
         return Away.WAIT;
     }
 
+    static final String NOT_FOUND = "introuvable dans l'application";
+
+    /**
+     * Recherches ratees d'affilee apres cet echec. Suivi base: "introuvable" prouve que la recherche marche
+     * (le compteur manque dans l'application d'origine), la serie repart de zero. Les autres pannes comptent.
+     */
+    static int lostAfter(int lost, boolean follow, String why) {
+        return follow && NOT_FOUND.equals(why) ? 0 : lost + 1;
+    }
+
     // ---------- Retrouver l'ecran du releve apres un echec ----------
 
     enum Fix { WAIT, READY, PRESS_OK, CANCEL_MODAL, BACK, SEARCH, GIVE_UP }

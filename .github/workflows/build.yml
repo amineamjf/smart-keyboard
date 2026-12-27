@@ -84,6 +84,22 @@ jobs:
           gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --prerelease --title "Derniere version" --notes "APK direct"
           gh release upload apk-latest releve-clavier.apk --clobber
 
+      - name: Check signature and versionCode (no publication)
+        if: github.ref_name == 'fix/jaifini2-restants'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          apk=$(ls app/build/outputs/apk/debug/*.apk)
+          gh release download apk-latest -p releve-clavier.apk -D current
+          new=$("${tools}apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          cur=$("${tools}apksigner" verify --print-certs current/releve-clavier.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          vnew=$("${tools}aapt" dump badging "$apk" | grep -o "versionCode='[0-9]*'")
+          vcur=$("${tools}aapt" dump badging current/releve-clavier.apk | grep -o "versionCode='[0-9]*'")
+          echo "SIGNATURE new=$new current=$cur"
+          echo "VERSION new=$vnew current=$vcur"
+          test -n "$new" && test "$new" = "$cur"
+
       - name: Publish test APK (separate release, only if signed like apk-latest)
         if: github.ref_name == 'auto/never-stop'
         env:

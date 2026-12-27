@@ -1121,7 +1121,7 @@ public class ScanService extends AccessibilityService {
                     }
                 }
                 if (now - gotoT > (gotoAltIdx >= 2 || gotoAlts.size() > 2 && gotoAltIdx + 1 < gotoAlts.size() ? 3000 : 5000)) {
-                    gotoFail("introuvable dans l'application");
+                    gotoFail(AutoPlan.NOT_FOUND);
                     return;
                 }
             } else if (gotoPhase == 3) {
@@ -4463,7 +4463,7 @@ public class ScanService extends AccessibilityService {
         if (manual) log("[" + aRow.key + "] a transmettre a la main, toujours introuvable: " + why);
         else if (aRow != null && aRow.status != Meters.SENT) aMark(Meters.ERROR, SKIP_TAG + why);
         aFailed++;
-        if (!manual && ++aLost >= AutoPlan.MAX_LOST_SEARCHES) {
+        if (!manual && (aLost = AutoPlan.lostAfter(aLost, followDb, why)) >= AutoPlan.MAX_LOST_SEARCHES) {
             autoStop("STOP: " + aLost + " recherches ratees d'affilee (clavier ou application a verifier)");
             return;
         }

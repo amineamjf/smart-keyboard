@@ -8,7 +8,7 @@ seul l'utilisateur peut confirmer qu'elle etait saine sur le terrain.
 2. Aucun compteur n'est saute sans trace (statut et note), sauf: deja envoye, hors tournees choisies, non suspect en mode confirmation.
 3. (Demande de l'utilisateur, 27/12) Aucun compteur n'arrete la passe: echec note dans le tableau, 2 nouveaux essais,
    puis compteur suivant (`AutoPlan`). Arrets restants: bouton Stop, application d'origine quittee plus de 60 s,
-   5 recherches ratees d'affilee, reglage "photo: arreter".
+   5 recherches ratees d'affilee (avec Suivi base, un compteur "introuvable" ne compte pas), reglage "photo: arreter".
    Jamais de second envoi apres un toucher sur "Cloturer".
 4. Toute correction d'un bug commence par un test qui le reproduit.
 5. On ne modifie pas l'attente d'un test existant et on ne supprime pas de test sans l'accord ecrit de l'utilisateur.

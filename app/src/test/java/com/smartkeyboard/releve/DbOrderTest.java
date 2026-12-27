@@ -98,4 +98,11 @@ public class DbOrderTest {
         assertEquals(AutoPlan.Away.LAUNCH, AutoPlan.away(true, 6500, 1));
         assertEquals(AutoPlan.Away.FAIL, AutoPlan.away(true, 12500, 2));
     }
+
+    @Test
+    public void meterNotFoundDoesNotStopThePass() {
+        assertEquals(0, AutoPlan.lostAfter(4, true, AutoPlan.NOT_FOUND));          // on passe au suivant
+        assertEquals(5, AutoPlan.lostAfter(4, true, "recherche bloquee"));          // panne: la garde reste
+        assertEquals(5, AutoPlan.lostAfter(4, false, AutoPlan.NOT_FOUND));          // Suivi base coupe: comme avant
+    }
 }
