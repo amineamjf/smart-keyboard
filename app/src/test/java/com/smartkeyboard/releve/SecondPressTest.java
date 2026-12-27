@@ -96,4 +96,12 @@ public class SecondPressTest {
         org.junit.Assert.assertEquals(AutoPlan.Ok.CLICK, AutoPlan.okAction(false, 1));
         org.junit.Assert.assertEquals(AutoPlan.Ok.TAP, AutoPlan.okAction(true, 2));   // clavier impossible a fermer
     }
+
+    @Test
+    public void keyboardIsClosedBeforeTheButtonInBatchOnly() {
+        org.junit.Assert.assertTrue(AutoPlan.hideBeforeButton(true, true, 0));
+        org.junit.Assert.assertFalse(AutoPlan.hideBeforeButton(false, true, 0));   // saisie a la main: comme avant
+        org.junit.Assert.assertFalse(AutoPlan.hideBeforeButton(true, false, 0));
+        org.junit.Assert.assertFalse(AutoPlan.hideBeforeButton(true, true, 3));    // jamais de boucle
+    }
 }

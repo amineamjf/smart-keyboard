@@ -90,6 +90,13 @@ final class AutoPlan {
         return attempt % 2 == 0 ? Ok.TAP : Ok.CLICK;
     }
 
+    // ---------- "J'ai fini" en automatique groupee ----------
+
+    /** Le clavier cache le bas de l'ecran: on le ferme avant le bouton (3 fois au plus, puis on touche quand meme). */
+    static boolean hideBeforeButton(boolean batch, boolean keyboardShown, int hides) {
+        return batch && keyboardShown && hides < 3;
+    }
+
     // ---------- Retrouver l'ecran du releve apres un echec ----------
 
     enum Fix { WAIT, READY, PRESS_OK, CANCEL_MODAL, BACK, SEARCH, GIVE_UP }

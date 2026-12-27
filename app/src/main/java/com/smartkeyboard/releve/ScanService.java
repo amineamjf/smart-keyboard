@@ -1403,8 +1403,9 @@ public class ScanService extends AccessibilityService {
             return fail("SIMULATION ok: valeur " + value + ", " + subMeter);
         }
         stopFlag = false;
-        boolean t = tapNode(btn);
-        if (!t) {
+        kbHides = 0;
+        final boolean later = hideKbForButton();   // le toucher part apres la fermeture du clavier
+        if (!later && !tapNode(btn)) {
             return fail("envoi: position du bouton invalide");
         }
         busy = true;
@@ -1414,6 +1415,15 @@ public class ScanService extends AccessibilityService {
         subPhaseT = SystemClock.uptimeMillis();
         subTaps = 1;
         subTapT = subPhaseT;
+        if (later) {
+            handler.postDelayed(() -> {
+                if (!busy || stopFlag || subPhase != 1) return;
+                AccessibilityNodeInfo now1 = getRootInActiveWindow();
+                AccessibilityNodeInfo b1 = now1 == null ? null : findId(now1, "btn-cloture-success", 0);
+                if (b1 != null && !tapNode(b1)) clickUp(b1);
+                subTapT = SystemClock.uptimeMillis();
+            }, d(350));
+        }
         log("ENVOI REEL " + value + ", " + subMeter + ", J'ai fini 1 touche"
                 + (subEqual ? " (egal a l'ancien: attente 1 s)" : ""));
         handler.postDelayed(submitStep, subEqual ? 1000 : 150);
@@ -1514,6 +1524,10 @@ public class ScanService extends AccessibilityService {
                     // le clic sur "J'ai fini" n'a rien declenche: meme ecran, meme valeur dans le champ
                     AccessibilityNodeInfo again = findId(root, "btn-cloture-success", 0);
                     if (again != null) {
+                        if (hideKbForButton()) {
+                            handler.postDelayed(submitStep, d(350));
+                            return;
+                        }
                         subTaps++;
                         subTapT = now;
                         boolean t = tapNode(again);
@@ -1591,6 +1605,10 @@ public class ScanService extends AccessibilityService {
                         finish("STOP: bouton J'ai fini introuvable");
                         return;
                     }
+                    if (hideKbForButton()) {   // l'ecran se redessine: le bouton est relu au tour suivant
+                        handler.postDelayed(submitStep, d(350));
+                        return;
+                    }
                     boolean t = tapNode(btn);
                     log("J'ai fini 2: toucher (" + t + ")");
                     subPhase = 5;
@@ -1635,6 +1653,10 @@ public class ScanService extends AccessibilityService {
                         && textOf(field).replace(" ", "").equals(subValue)) {
                     AccessibilityNodeInfo again2 = findId(root, "btn-cloture-success", 0);
                     if (again2 != null) {
+                        if (hideKbForButton()) {
+                            handler.postDelayed(submitStep, d(350));
+                            return;
+                        }
                         sub2Taps++;
                         sub2TapT = now;
                         boolean t2 = tapNode(again2);
@@ -5787,6 +5809,18 @@ public class ScanService extends AccessibilityService {
     /** Touche le bouton Ok du message: geste, puis clic accessibilite, puis parent cliquable. */
     private int okAttempt = 0;
     private long okT = 0;
+
+    private int kbHides = 0;
+
+    /** Automatique groupee seulement: ferme le clavier. true = attendre avant de toucher le bouton. */
+    private boolean hideKbForButton() {
+        KeyboardService k = KeyboardService.instance;
+        if (k == null || !AutoPlan.hideBeforeButton(autoRunning && !aSingle, keyboardShown(), kbHides)) return false;
+        kbHides++;
+        k.requestHideSelf(0);
+        log("clavier ferme avant J'ai fini");
+        return true;
+    }
 
     private boolean keyboardShown() {
         try {
