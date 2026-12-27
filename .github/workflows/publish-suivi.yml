@@ -1,0 +1,44 @@
+name: Publish apk-test-suivi
+on:
+  push:
+    branches: [ci/publish-apk-test-suivi]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: de047e7
+      RUN: '52110411458'
+    steps:
+      - name: Publish the already built and checked APK
+        run: |
+          set -euo pipefail
+          ! gh release view apk-test-suivi >/dev/null 2>&1
+          info=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '.head_sha+" "+.conclusion')
+          full=${info% *}
+          case "$full" in $SHA*) ;; *) exit 1;; esac
+          test "${info#* }" = success
+          gh run download "$RUN" -n releve-clavier-apk -D new
+          gh release download apk-latest -p releve-clavier.apk -D current
+          cp new/*.apk releve-clavier-test-suivi.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          cert() { "${tools}apksigner" verify --print-certs "$1" | grep -m1 'SHA-256 digest' | awk '{print $NF}'; }
+          new=$(cert releve-clavier-test-suivi.apk)
+          test -n "$new" && test "$new" = "$(cert current/releve-clavier.apk)"
+          code=$("${tools}aapt" dump badging releve-clavier-test-suivi.apk | grep -o "versionCode='[0-9]*'" | grep -o '[0-9]*')
+          test "$code" = 2099000639
+          sum=$(sha256sum releve-clavier-test-suivi.apk | cut -d' ' -f1)
+          cat > notes.md <<NOTES
+          Version d essai (Suivi base). Non testee sur telephone.
+          Commit: $full (branche fix/jaifini2-restants)
+          versionCode: $code
+          Certificat SHA-256: $new (identique a apk-latest)
+          Tests et build: reussis (https://github.com/$GH_REPO/actions/runs/$RUN). Emulateur: non execute.
+          SHA-256 du fichier: $sum
+          Ne pas desinstaller l application. Sauvegarder le tableau avant la mise a jour.
+          NOTES
+          gh release create apk-test-suivi releve-clavier-test-suivi.apk --prerelease --latest=false --target "$full" --title "APK de test - Suivi base" --notes-file notes.md
