@@ -359,6 +359,7 @@ public class ScanService extends AccessibilityService {
     // ---------- Suivre l'ordre de la base / deplacer un compteur ----------
 
     public static boolean followDb = true;
+    public static boolean byTime = false;   // automatique groupee par heure de lecture (desactive par defaut)
     private boolean following = false;
     private int followTries = 0;
     private Meters.Row lastEntered = null;
@@ -1234,6 +1235,8 @@ public class ScanService extends AccessibilityService {
     }
 
     public void stopAll() {
+        if (resumeDialog != null) resumeDialog.dismiss();
+        resumeChosen = false;
         stopFlag = true;
         autoRunning = false;
         aSingle = false;
@@ -3959,6 +3962,7 @@ public class ScanService extends AccessibilityService {
             photoProof = sp.getBoolean("photoProof4", false);
             fast = sp.getBoolean("fast", false);
             followDb = sp.getBoolean("follow", true);
+            byTime = sp.getBoolean("byTime", false);
             Meters.ACTIVE_T.clear();
             for (String t : sp.getString("tournees", "").split("\u0001")) {
                 if (!t.isEmpty()) Meters.ACTIVE_T.add(t);
@@ -4113,6 +4117,8 @@ public class ScanService extends AccessibilityService {
             toast("Aucun compteur suspect a confirmer");
             return;
         }
+        if (!force && timeActive() && !resumeChosen && askResume()) return;
+        resumeChosen = false;
         handler.removeCallbacks(gotoStep);
         handler.removeCallbacks(followCheck);
         following = false;
@@ -4135,6 +4141,7 @@ public class ScanService extends AccessibilityService {
         autoRunning = true;
         reconcileSent();
         aTried.clear();
+        aAgain.clear();
         aRow = null;
         aAnchor = null;
         aHopTarget = null;
@@ -4147,6 +4154,76 @@ public class ScanService extends AccessibilityService {
         handler.postDelayed(watchdog, 5000);
         log((force ? "AUTO (suspects confirmes) demarre: " : "AUTO demarre: ") + (live ? "REEL" : "SIMULATION") + ", " + modeName());
         aGo(A_READ, 100);
+    }
+
+    // ---------- Automatique groupee par heure de lecture ----------
+
+    private final java.util.HashSet<Meters.Row> aAgain = new java.util.HashSet<>();
+    private boolean resumeChosen = false;
+    private android.app.AlertDialog resumeDialog;
+    private String aReadAt = "";
+
+    private boolean timeActive() {
+        return byTime && followDb;
+    }
+
+    private String mark(String k) {
+        return getSharedPreferences("cfg", MODE_PRIVATE).getString(k, "");
+    }
+
+    private Meters.Row timeNext() {
+        return TimeOrder.next(Meters.ROWS, mark("markTour"), mark("markKey"), mark("markAt"), aTried, aAgain,
+                Meters::isActive);
+    }
+
+    /** La marque n'avance que sur un envoi reel de l'automatique groupee (jamais sur une saisie a la main). */
+    private void markResume(Meters.Row r) {
+        if (r == null || r.extra || !live || aSingle || aForce || !timeActive()) return;
+        getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("markTour", Meters.tourneeOf(r))
+                .putString("markKey", r.key).putString("markAt", aReadAt).apply();
+    }
+
+    /** true: la question est affichee, le depart attend la reponse. false: rien a reprendre. */
+    private boolean askResume() {
+        if (resumeDialog != null && resumeDialog.isShowing()) return true;
+        String at = mark("markAt"), tour = mark("markTour");
+        if (mark("markKey").isEmpty()) return false;
+        int inTour = 0, all = 0;
+        for (Meters.Row r : Meters.ROWS) {
+            if (!AutoPlan.needsWork(r, Meters.isActive(r), false)) continue;
+            all++;
+            if (Meters.tourneeOf(r).equals(tour)) inTour++;
+        }
+        if (all == 0) return false;
+        try {
+            android.app.AlertDialog d = new android.app.AlertDialog.Builder(this,
+                    android.R.style.Theme_Material_Light_Dialog_Alert)
+                    .setTitle("Tourn\u00E9e " + tour)
+                    .setMessage("Arr\u00EAt \u00E0 " + (at.length() >= 16 ? at.substring(0, 5) + " " + at.substring(11, 16) : "?")
+                            + "\nReste " + inTour + " dans cette tourn\u00E9e, " + all + " au total.")
+                    .setPositiveButton("Reprendre", (x, w) -> resumeStart(false))
+                    .setNeutralButton("Depuis le d\u00E9but", (x, w) -> resumeStart(true))
+                    .setNegativeButton("Annuler", null)
+                    .create();
+            d.getWindow().setType(android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
+            d.show();
+            resumeDialog = d;
+            return true;
+        } catch (Throwable t) {
+            log("reprise: question impossible a afficher: " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private void resumeStart(boolean fromStart) {
+        if (fromStart) {
+            getSharedPreferences("cfg", MODE_PRIVATE).edit().remove("markTour").remove("markKey")
+                    .remove("markAt").apply();
+        }
+        handler.postDelayed(() -> {   // le temps que la question disparaisse de l'ecran
+            resumeChosen = true;
+            startAuto(false);
+        }, 500);
     }
 
     public void autoStop(String msg) {
@@ -4457,6 +4534,7 @@ public class ScanService extends AccessibilityService {
             aSecondTimeout = false;
             aSent++;
             recordIndex();
+            markResume(aRow);
             if (aRow != null) {
                 GpsTrack.markAuto(this, aRow);
                 if (!aReview.isEmpty()) aRow.note += " | A VERIFIER: " + aReview;
@@ -4494,12 +4572,13 @@ public class ScanService extends AccessibilityService {
     private void hop() {
         reconcileSent();
         Meters.Row from = followDb && aAnchor != null ? aAnchor : aRow;
-        final Meters.Row next = AutoPlan.next(Meters.ROWS, from, aTried, aForce, Meters::isActive);
+        final Meters.Row next = timeActive() && !aForce ? timeNext()
+                : AutoPlan.next(Meters.ROWS, from, aTried, aForce, Meters::isActive);
         if (next == null) {
             autoStop("FIN: tous les compteurs de la liste de travail ont ete essayes");
             return;
         }
-        aTried.add(next);
+        if (!aTried.add(next)) aAgain.add(next);   // second essai en fin de tournee
         aRow = next;
         aHopTarget = next;
         aId = "";
@@ -4660,7 +4739,23 @@ public class ScanService extends AccessibilityService {
             aFailT = 0;
         }
         Meters.Row r = lookupRow(root, id);
-        if (followDb && !aSingle && r != null) {
+        if (timeActive() && !aSingle && !aForce && r != null) {
+            reconcileSent();
+            if (r != aHopTarget) {
+                Meters.Row due = timeNext();
+                if (due == null) {
+                    autoStop("FIN: plus rien a faire (ordre des heures de lecture)");
+                    return;
+                }
+                if (due != r) {
+                    log("HEURE: ecran " + r.key + ", a faire " + due.key + " (" + due.readAt + ")");
+                    aRow = r;
+                    hop();
+                    return;
+                }
+                if (aTried.contains(r)) aAgain.add(r);
+            }
+        } else if (followDb && !aSingle && r != null) {
             // Suivi base: l'ordre de la base decide, pas celui de l'application d'origine
             reconcileSent();
             Meters.Row due = AutoPlan.dbRedirect(Meters.ROWS, aAnchor, r, aHopTarget, aTried, aForce,
@@ -4690,6 +4785,7 @@ public class ScanService extends AccessibilityService {
             return;
         }
         aRow = r;
+        aReadAt = r.readAt;
         // Toutes les regles de saut / arret / traitement sont dans AutoRules (voir AUTOMATION_RULES.md).
         AutoRules.Decision ex = AutoRules.excluded(r, Meters.isActive(r), aForce);
         if (ex != null) {
@@ -5026,6 +5122,7 @@ public class ScanService extends AccessibilityService {
             aFailRun = 0;
             if (!aSingle) GpsTrack.markAuto(ScanService.this, aRow);
             aMark(Meters.SENT, aReview.isEmpty() ? msg : msg + " | A VERIFIER: " + aReview);
+            markResume(aRow);
             aReview = "";
             if (aSingle) {
                 autoStop("FIN: compteur suivant atteint");
@@ -5162,6 +5259,7 @@ public class ScanService extends AccessibilityService {
                     aRow.note = "bloque: = ancien index" + (aRow.note.isEmpty() ? "" : " | " + aRow.note);
                 }
                 aMark(Meters.SENT, "FIN OK: anomalie " + anDone);
+                markResume(aRow);
                 if (aSingle) {
                     autoStop("FIN: compteur suivant atteint");
                     return;

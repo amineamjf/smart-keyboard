@@ -11,6 +11,7 @@ seul l'utilisateur peut confirmer qu'elle etait saine sur le terrain.
    5 recherches ratees d'affilee (avec Suivi base, un compteur "introuvable" ne compte pas), reglage "photo: arreter".
    Jamais de second envoi apres un toucher sur "Cloturer".
    Avec Suivi base: compteur proche = glissades (`SwipePlan`), compteur loin = recherche.
+   Option "Auto par heure de lecture" (coupee par defaut, avec Suivi base): `TimeOrder`, tournee puis heure.
 4. Toute correction d'un bug commence par un test qui le reproduit.
 5. On ne modifie pas l'attente d'un test existant et on ne supprime pas de test sans l'accord ecrit de l'utilisateur.
 6. Une branche = un seul changement. Pas de fusion ni de version finale sans tests verts ET essai sur telephone.

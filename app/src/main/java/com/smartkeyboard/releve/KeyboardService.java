@@ -2566,6 +2566,12 @@ public class KeyboardService extends InputMethodService {
                         saveBool("follow", ScanService.followDb);
                         again.run();
                     });
+            pg.card(OptUi.ROUTE, ScanService.byTime ? OptUi.GREEN : OFF, "Auto par heure de lecture",
+                    ScanService.byTime ? "Activ\u00E9" : "D\u00E9sactiv\u00E9", ScanService.byTime ? 1 : 0, () -> {
+                        ScanService.byTime = !ScanService.byTime;
+                        saveBool("byTime", ScanService.byTime);
+                        again.run();
+                    });
         } else if (optTab == 1) {
             pg.section("Bandeau");
             pg.card(OptUi.EYE, stripOn ? OptUi.GREEN : OFF, "Bandeau", stripOn ? "Activ\u00E9" : "Masqu\u00E9",
