@@ -309,6 +309,13 @@ public class TableActivity extends Activity {
     }
 
     /** Corriger l'ancien index d'un compteur apres verification avec l'application d'origine (journal Cloturee). */
+    /** Carte d'analyse de consommation en plein ecran (lecture seule). */
+    private void showConso(Meters.Row r) {
+        final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar);
+        dlg.setContentView(new ConsoView(this, r, null, true, dlg::dismiss));
+        dlg.show();
+    }
+
     private void editOld(final Meters.Row r) {
         Meters.Closed c = Meters.CLOSED.get(r.key);
         StringBuilder info = new StringBuilder();
@@ -667,6 +674,17 @@ public class TableActivity extends Activity {
                 LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-2, -2);
                 if (acts.getChildCount() > 0) el.leftMargin = dp(8);
                 acts.addView(eb, el);
+            }
+            {
+                TextView ab = label("\u25A5  Analyse conso", 13, 0xFF1D4ED8, true);
+                ab.setGravity(android.view.Gravity.CENTER);
+                ab.setPadding(dp(12), dp(7), dp(12), dp(7));
+                ab.setBackground(shape(0xFFE3ECFF, 12));
+                ab.setClickable(true);
+                ab.setOnClickListener(v -> showConso(rr));
+                LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-2, -2);
+                if (acts.getChildCount() > 0) al.leftMargin = dp(8);
+                acts.addView(ab, al);
             }
             if (acts.getChildCount() > 0) {
                 LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
@@ -1732,7 +1750,9 @@ public class TableActivity extends Activity {
                     .setMessage("Compteur non r\u00E9pertori\u00E9: index")
                     .setView(et)
                     .setPositiveButton("Enregistrer", (d, w) -> {
-                        r.newIdx = Meters.cleanNumber(et.getText().toString());
+                        String nv = Meters.cleanNumber(et.getText().toString());
+                        if (!nv.equals(r.newIdx)) r.readAt = "";
+                        r.newIdx = nv;
                         ScanService.saveTable(this);
                         reload();
                     })
@@ -1812,7 +1832,9 @@ public class TableActivity extends Activity {
 
         TextView save = sheetBtn("Enregistrer", 0xFF2563EB, 0xFFFFFFFF, false);
         save.setOnClickListener(v -> {
-            r.newIdx = Meters.cleanNumber(et.getText().toString());
+            String nv = Meters.cleanNumber(et.getText().toString());
+            if (!nv.equals(r.newIdx)) r.readAt = "";
+            r.newIdx = nv;
             r.status = Meters.NEW;
             r.note = "";
             ScanService.saveTable(this);
@@ -1840,6 +1862,7 @@ public class TableActivity extends Activity {
                 Toast.makeText(this, "Saisissez d'abord le nouvel index", Toast.LENGTH_LONG).show();
                 return;
             }
+            if (!val.equals(r.newIdx)) r.readAt = "";
             r.newIdx = val;
             r.status = Meters.NODATA;
             r.note = Meters.OFFAPP + " " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",

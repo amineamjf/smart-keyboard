@@ -106,7 +106,7 @@ public final class Backup {
                     + "lectures=" + Meters.CLOSED.size() + "\n"
                     + "a_realiser=" + Meters.TODO.size() + "\n";
             put(z, "info.txt", info.getBytes("UTF-8"));
-            Meters.save(tmp);
+            if (!Meters.save(tmp)) throw new java.io.IOException("Impossible de preparer le tableau de sauvegarde");
             put(z, "table.tsv", readFile(tmp));
             Meters.saveClosed(tmp);
             put(z, "closed.tsv", readFile(tmp));
