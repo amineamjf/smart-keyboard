@@ -6,7 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-/** Echec du 2e toucher sur "J'ai fini" pour un local inhabite: le compteur est laisse vite, sans etre rejoue. */
+/** Echec du 2e toucher sur "J'ai fini" pour un local inhabite: memes touchers, delais et essais que les autres. */
 public class SecondPressTest {
     /** Delai de la reprise de l'ecran apres un echec (ScanService.startRecover). */
     private static final long RECOVER_MS = 900;
@@ -43,12 +43,12 @@ public class SecondPressTest {
     }
 
     @Test
-    public void inhabitedMeterIsLeftQuicklyAfterAFailedSecondPress() {
+    public void inhabitedMeterIsRetriedLikeTheOthers() {
         int[] taps = {0};
         long ms = lost(row("LOCAL INHABITE", ""), taps);
         System.out.println("MESURE local inhabite: " + ms + " ms, " + taps[0] + " touchers J'ai fini 2");
-        assertTrue("trop long: " + ms + " ms", ms <= 6000);
-        assertEquals(2, taps[0]);   // le toucher normal + un seul de secours
+        assertEquals(3 * (9100 + RECOVER_MS), ms);
+        assertEquals(15, taps[0]);
     }
 
     @Test
@@ -71,7 +71,8 @@ public class SecondPressTest {
 
     @Test
     public void failedInhabitedMeterStaysToDoAndPassGoesOn() {
-        assertEquals(AutoPlan.Then.SWIPE_ON, AutoPlan.after(true, false, 0, false, true));
+        assertEquals(AutoPlan.Then.RETRY, AutoPlan.after(true, false, 0, false, true));
+        assertEquals(AutoPlan.Then.SWIPE_ON, AutoPlan.after(true, false, AutoPlan.MAX_RETRIES, false, true));
         assertEquals(AutoPlan.Then.READ_SHOWN, AutoPlan.after(false, false, 0, false, true));
         Meters.Row r = row("LOCAL INHABITE", "");
         r.oldIdx = r.newIdx = "100";

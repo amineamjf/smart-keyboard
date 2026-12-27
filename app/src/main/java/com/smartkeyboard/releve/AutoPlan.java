@@ -139,11 +139,11 @@ final class AutoPlan {
 
     /** Cas rapide: un seul toucher de secours (le toucher peut ne rien declencher dans l'application). */
     static boolean mayRetapSecond(boolean quick, long sinceTapMs, int taps) {
-        return taps < (quick ? 2 : 5) && sinceTapMs > 1500;
+        return taps < 5 && sinceTapMs > 1500;   // local inhabite: comme les autres (demande du 27/12)
     }
 
     static boolean secondTimedOut(boolean quick, long elapsedMs) {
-        return elapsedMs > (quick ? 4500 : 9000);
+        return elapsedMs > 9000;
     }
 
     /**
@@ -159,6 +159,6 @@ final class AutoPlan {
 
     static Then after(boolean sameMeter, boolean shownAlreadyDone, int retries, boolean irreversible,
                       boolean noRetry) {
-        return after(sameMeter, shownAlreadyDone, noRetry ? MAX_RETRIES : retries, irreversible);
+        return after(sameMeter, shownAlreadyDone, retries, irreversible);   // plus de cas "sans nouvel essai"
     }
 }
