@@ -90,6 +90,23 @@ final class AutoPlan {
         return attempt % 2 == 0 ? Ok.TAP : Ok.CLICK;
     }
 
+    // ---------- Automatique groupee: ne pas sortir de l'application, reessayer les echecs ----------
+
+    /** 2e "retour" d'une recherche. En groupe: seulement si l'ecran du compteur est toujours la apres 2,5 s. */
+    static boolean secondBack(boolean batch, long sinceFirstMs, boolean stillOnMeter) {
+        return batch ? sinceFirstMs > 2500 && stillOnMeter : sinceFirstMs > 800;
+    }
+
+    /** Echecs a remettre dans la passe (une fois), jamais si la cloture a peut-etre deja ete envoyee. */
+    static java.util.List<Meters.Row> failedToRetry(List<Meters.Row> rows, Set<Meters.Row> tried) {
+        java.util.List<Meters.Row> out = new java.util.ArrayList<>();
+        for (Meters.Row r : rows) {
+            if (r.status == Meters.ERROR && tried.contains(r)
+                    && (r.note == null || !r.note.contains("A VERIFIER"))) out.add(r);
+        }
+        return out;
+    }
+
     // ---------- "J'ai fini" en automatique groupee ----------
 
     /** Le clavier cache le bas de l'ecran: on le ferme avant le bouton (3 fois au plus, puis on touche quand meme). */

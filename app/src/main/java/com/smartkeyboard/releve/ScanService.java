@@ -171,7 +171,8 @@ public class ScanService extends AccessibilityService {
                 try {
                     android.content.Intent li = getPackageManager().getLaunchIntentForPackage(APP);
                     if (li != null) {
-                        li.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                        li.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                | android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                         startActivity(li);
                     }
                     log("SUIVI: application d'origine hors ecran, ouverture " + awayLaunches);
@@ -180,6 +181,11 @@ public class ScanService extends AccessibilityService {
                 }
                 break;
             case FAIL:
+                if (autoRunning && !aSingle && aPhase == A_HOP) {
+                    autoStop("STOP: ouvrez l'application d'origine puis relancez l'automatique");
+                    toast("Ouvrez l'application d'origine puis relancez");
+                    return;
+                }
                 if (gotoKey != null) gotoFail("application d'origine pas a l'ecran");
                 return;
             default:
@@ -306,7 +312,9 @@ public class ScanService extends AccessibilityService {
                 return;
             }
             if (phase == 1) {
-                if (backsDone < 2 && now - backTime > 800) {
+                boolean batch = autoRunning && !aSingle;
+                if (backsDone < 2 && AutoPlan.secondBack(batch, now - backTime,
+                        findId(root, "modelInputIdx", 0) != null)) {
                     backsDone = 2;
                     backTime = now;
                     boolean ok = performGlobalAction(GLOBAL_ACTION_BACK);
@@ -314,7 +322,7 @@ public class ScanService extends AccessibilityService {
                     handler.postDelayed(searchStep, POLL);
                     return;
                 }
-                if (now - backTime > 2500) {
+                if (now - backTime > (batch ? 5000 : 2500)) {
                     phase = 2;
                     boolean ok = tap(0.649f, 0.560f);
                     log("rien trouve, toucher position fixe (" + ok + ")");
@@ -4164,6 +4172,7 @@ public class ScanService extends AccessibilityService {
         reconcileSent();
         aTried.clear();
         aAgain.clear();
+        aSecondRound = false;
         aRow = null;
         aAnchor = null;
         aHopTarget = null;
@@ -4182,6 +4191,7 @@ public class ScanService extends AccessibilityService {
 
     private final java.util.HashSet<Meters.Row> aAgain = new java.util.HashSet<>();
     private boolean resumeChosen = false;
+    private boolean aSecondRound = false;
     private android.app.AlertDialog resumeDialog;
     private String aReadAt = "";
 
@@ -4594,8 +4604,15 @@ public class ScanService extends AccessibilityService {
     private void hop() {
         reconcileSent();
         Meters.Row from = followDb && aAnchor != null ? aAnchor : aRow;
-        final Meters.Row next = timeActive() && !aForce ? timeNext()
+        Meters.Row found = timeActive() && !aForce ? timeNext()
                 : AutoPlan.next(Meters.ROWS, from, aTried, aForce, Meters::isActive);
+        if (found == null && !timeActive() && !aForce && !aSecondRound) {
+            aSecondRound = true;
+            aTried.removeAll(AutoPlan.failedToRetry(Meters.ROWS, aTried));
+            found = AutoPlan.next(Meters.ROWS, from, aTried, aForce, Meters::isActive);
+            if (found != null) log("2e passage sur les echecs");
+        }
+        final Meters.Row next = found;
         if (next == null) {
             autoStop("FIN: tous les compteurs de la liste de travail ont ete essayes");
             return;
@@ -4782,6 +4799,12 @@ public class ScanService extends AccessibilityService {
             reconcileSent();
             Meters.Row due = AutoPlan.dbRedirect(Meters.ROWS, aAnchor, r, aHopTarget, aTried, aForce,
                     Meters::isActive);
+            if (due == null && !aForce && r != aHopTarget
+                    && AutoPlan.next(Meters.ROWS, r, aTried, aForce, Meters::isActive) == null) {
+                aRow = r;
+                hop();
+                return;
+            }
             if (due != null) {
                 log("SUIVI: ecran " + r.key + ", la base attend " + due.key);
                 aRow = r;
@@ -4964,6 +4987,12 @@ public class ScanService extends AccessibilityService {
         if (aOvAnn == null && !aId.isEmpty() && aId.equals(aAnnDone) && screenHasKey(root, aOptKey)) {
             log("annotation deja en place: " + aOptKey);
             aGo(A_EN_TAP, 200);
+            return;
+        }
+        if (aTries == 0) kbHides = 0;
+        if (hideKbForButton()) {
+            aTries++;
+            aPost(350);
             return;
         }
         Rect r = new Rect();

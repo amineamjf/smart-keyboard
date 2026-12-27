@@ -105,4 +105,22 @@ public class SecondPressTest {
         org.junit.Assert.assertFalse(AutoPlan.hideBeforeButton(true, false, 0));
         org.junit.Assert.assertFalse(AutoPlan.hideBeforeButton(true, true, 3));    // jamais de boucle
     }
+
+    @Test
+    public void searchDoesNotLeaveTheAppInBatch() {
+        org.junit.Assert.assertFalse(AutoPlan.secondBack(true, 1100, false));
+        org.junit.Assert.assertFalse(AutoPlan.secondBack(true, 3000, false));
+        org.junit.Assert.assertTrue(AutoPlan.secondBack(true, 3000, true));
+        org.junit.Assert.assertTrue(AutoPlan.secondBack(false, 900, false));   // hors groupe: comme avant
+    }
+
+    @Test
+    public void failedMetersComeBackButNeverAPossiblySentOne() {
+        Meters.Row a = row("", ""), b = row("", "");
+        a.status = b.status = Meters.ERROR;
+        b.note = "A VERIFIER: cloture peut-etre envoyee";
+        java.util.List<Meters.Row> rows = java.util.Arrays.asList(a, b);
+        assertEquals(java.util.Collections.singletonList(a),
+                AutoPlan.failedToRetry(rows, new java.util.HashSet<>(rows)));
+    }
 }
