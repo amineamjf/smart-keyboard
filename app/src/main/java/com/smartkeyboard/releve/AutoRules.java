@@ -110,11 +110,9 @@ final class AutoRules {
             long n = Long.parseLong(val);
             long diff = n - o;
             if (!s.force && s.ceiling > 0 && diff > s.ceiling) {
-                // plafond fixe par l'utilisateur: on s'arrete SUR ce compteur (rien n'est ignore)
-                Decision d = mark(Kind.STOP, Meters.SUSPECT,
-                        "STOP plafond: hausse +" + diff + " m3 (plafond " + s.ceiling + ")");
-                d.why = "STOP: hausse +" + diff + " m3 au-dessus du plafond " + s.ceiling;
-                return d;
+                // plafond fixe par l'utilisateur: rien n'est envoye, le compteur reste "a confirmer"
+                return mark(Kind.SKIP, Meters.SUSPECT,
+                        tag + "plafond: hausse +" + diff + " m3 (plafond " + s.ceiling + "), a confirmer");
             }
             if (!s.force && s.ceiling > 0 && range.out(r, o, n)) {
                 // sous le plafond: on envoie quand meme, et on le signale dans le tableau pour verification

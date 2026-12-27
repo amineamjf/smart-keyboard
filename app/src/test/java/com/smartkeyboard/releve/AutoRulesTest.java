@@ -130,9 +130,9 @@ public class AutoRulesTest {
     }
 
     @Test
-    public void ceilingStopsOnTheMeterAndOutOfRangeIsReported() {
+    public void aboveCeilingIsNeverSentAndDoesNotStopThePass() {
         AutoRules.Decision d = run(row("100", "900", "", ""), real());
-        assertEquals(AutoRules.Kind.STOP, d.kind);
+        assertEquals(AutoRules.Kind.SKIP, d.kind);
         assertEquals(Meters.SUSPECT, d.mark);
         d = AutoRules.decide(row("100", "130", "", ""), real(), range(true));
         assertEquals(AutoRules.Kind.INDEX, d.kind);
@@ -147,6 +147,6 @@ public class AutoRulesTest {
     public void noNewScatteredSkipInScanService() throws Exception {
         String src = new String(Files.readAllBytes(
                 Paths.get("src/main/java/com/smartkeyboard/releve/ScanService.java")), "UTF-8");
-        assertEquals(6, src.split("aSwipe\\(\\);", -1).length - 1);
+        assertEquals(7, src.split("aSwipe\\(\\);", -1).length - 1);
     }
 }

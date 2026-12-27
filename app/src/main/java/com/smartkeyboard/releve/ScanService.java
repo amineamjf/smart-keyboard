@@ -508,6 +508,10 @@ public class ScanService extends AccessibilityService {
             toast("Une automatisation est deja en cours");
             return;
         }
+        startGoto(key);
+    }
+
+    private void startGoto(String key) {
         gotoKey = key;
         gotoPhase = 0;
         gotoDirect = false;
@@ -924,6 +928,13 @@ public class ScanService extends AccessibilityService {
 
     private void gotoFail(String why) {
         log("ALLER: " + why);
+        if (autoRunning && aPhase == A_HOP) {
+            fallbackKey = "";
+            gotoKey = null;
+            gotoPhase = 0;
+            hopFailed(why);
+            return;
+        }
         if (!fallbackKey.isEmpty()) {
             String fb = fallbackKey;
             fallbackKey = "";
@@ -1121,6 +1132,7 @@ public class ScanService extends AccessibilityService {
         aWaitSubmit = false;
         closureFlow = false;
         handler.removeCallbacks(autoStep);
+        handler.removeCallbacks(watchdog);
         handler.removeCallbacks(submitStep);
         handler.removeCallbacks(searchStep);
         handler.removeCallbacks(photoStep);
@@ -3767,7 +3779,8 @@ public class ScanService extends AccessibilityService {
             A_AN_OPEN = 10, A_AN_PICK = 11, A_AN_CHECK = 12, A_AN_BACK = 13,
             A_EN_TAP = 20, A_EN_TYPE = 21, A_EN_GO = 22, A_EN_WAIT = 23,
             A_ZL_ARROW = 30, A_ZL_BTN = 31, A_ZL_CLOSURE = 32, A_ZL_OPEN = 33,
-            A_ZL_PICK = 34, A_ZL_CHECK = 35, A_ZL_PHOTO = 36, A_ZL_CLOSE = 37, A_ZL_NEXT = 38;
+            A_ZL_PICK = 34, A_ZL_CHECK = 35, A_ZL_PHOTO = 36, A_ZL_CLOSE = 37, A_ZL_NEXT = 38,
+            A_RECOVER = 40, A_HOP = 41;
 
     private int aPhase = 0;
     private long aT = 0;
@@ -3996,6 +4009,15 @@ public class ScanService extends AccessibilityService {
         closureFlow = false;
         t0 = SystemClock.uptimeMillis();
         autoRunning = true;
+        aTried.clear();
+        aRow = null;
+        aId = "";
+        aAnnDone = "";
+        aFailed = 0;
+        aLost = 0;
+        watchSig = "";
+        handler.removeCallbacks(watchdog);
+        handler.postDelayed(watchdog, 5000);
         log((force ? "AUTO (suspects confirmes) demarre: " : "AUTO demarre: ") + (live ? "REEL" : "SIMULATION") + ", " + modeName());
         aGo(A_READ, 100);
     }
@@ -4009,12 +4031,20 @@ public class ScanService extends AccessibilityService {
         aOvAnom = null;
         aWaitSubmit = false;
         handler.removeCallbacks(autoStep);
+        handler.removeCallbacks(watchdog);
+        if (aPhase == A_HOP) {
+            handler.removeCallbacks(gotoStep);
+            handler.removeCallbacks(searchStep);
+            gotoKey = null;
+            afterGoto = null;
+        }
         saveTable(this);
         log(msg);
         if (was) {
             int sus = Meters.count(Meters.SUSPECT);
             log("AUTO termine: envoyes=" + aSent + ", sautes=" + aSkipped + ", suspects=" + sus);
             toast("AUTO termine: " + aSent + " envoyes, " + sus + " suspects a controler"
+                    + (aFailed > 0 ? ", " + aFailed + " echecs a reprendre (voir Sautes)" : "")
                     + (aEarly > 0 ? ", " + aEarly + " trop tot (< " + earlyMin + " j), voir Sautes" : "")
                     + (aLate > 0 ? ", " + aLate + " en retard saisis" : ""));
         }
@@ -4167,45 +4197,206 @@ public class ScanService extends AccessibilityService {
                 || msg.contains("illisible");
     }
 
+    private final java.util.HashSet<Meters.Row> aTried = new java.util.HashSet<>();
+    private String aAnnDone = "";      // compteur dont l'annotation est deja confirmee a l'ecran
+    private String aRetryId = "";
+    private int aFailed = 0, aLost = 0, aBacks = 0, aPrevStatus = Meters.NEW;
+    private long aRecT = 0;
+    private boolean aIrreversible = false;
+
+    /** Tout echec d'un compteur passe ici: on le note d'abord, puis on retrouve l'ecran et on continue. */
     private void aFail(int status, String msg) {
         slowLeft = 8;
         log("ECHEC: " + msg + " | ecran: " + screenSummary());
-        boolean onReleve = false;
-        try {
-            AccessibilityNodeInfo r = getRootInActiveWindow();
-            onReleve = r != null && APP.equals(String.valueOf(r.getPackageName()))
-                    && findId(r, "modelInputIdx", 0) != null;
-        } catch (Exception ignored) {
-        }
-        if (status == Meters.ERROR && autoRunning && !aSingle && aRetries < 3 && retryable(msg)
-                && AutoGuard.mayRetry(onReleve)) {
-            aRetries++;
-            log("[" + aId + "] nouvel essai " + aRetries + "/3");
-            aSeen.remove(aId);
-            aGo(A_READ, 1000);
+        // reglage explicite de l'utilisateur ("photo: arreter") ou action sur un seul compteur: comme avant
+        if (!autoRunning || aSingle || msg.contains("mode arret")) {
+            aMark(status, status == Meters.ERROR ? SKIP_TAG + msg : msg);
+            autoStop(msg);
             return;
         }
-        aMark(status, status == Meters.ERROR ? SKIP_TAG + msg : msg);
-        if (status == Meters.ERROR && autoRunning && !aSingle && aFailRun < 3 && skippable(msg)
-                && AutoGuard.maySkip(aRow, onReleve)) {
-            // un compteur ordinaire en echec ne doit pas arreter toute la passe: on le signale et on passe au suivant
-            aFailRun++;
-            log("[" + aId + "] echec ignore (" + aFailRun + "/3 de suite), on passe au suivant");
-            aRetries = 0;
-            aGo(A_CLEAR, 900);
-            return;
+        aIrreversible = aPhase == A_ZL_NEXT;
+        cancelFlows();
+        if (aRow != null && aRow.status != Meters.SENT) {
+            aPrevStatus = aRow.status;
+            aMark(status, SKIP_TAG + msg + (aIrreversible ? " | A VERIFIER: cloture peut-etre envoyee" : ""));
         }
-        if (autoRunning && !aSingle) toast("Automatique arrete sur le compteur " + aId + ": a terminer a la main");
-        autoStop(msg);
+        startRecover();
     }
 
-    /** Echecs d'un seul compteur (saisie/annotation), sans risque pour la suite. Les flux de cloture restent bloquants. */
-    private boolean skippable(String msg) {
-        return msg.contains("Annotation introuvable") || msg.contains("la liste Annotation")
-                || msg.contains("choix non confirme") || msg.contains("champ index")
-                || msg.contains("pas vide") || msg.contains("clavier pas pret")
-                || msg.contains("envoi refuse") || msg.contains("champ=");
+    private void cancelFlows() {
+        handler.removeCallbacks(submitStep);
+        handler.removeCallbacks(photoStep);
+        busy = false;
+        closureFlow = false;
+        photoPhase = 0;
+        photoMsgSeen = 0;
+        aWaitSubmit = false;
+        subRetried = false;
     }
+
+    private void startRecover() {
+        aBacks = 0;
+        aRecT = SystemClock.uptimeMillis();
+        aGo(A_RECOVER, 900);
+    }
+
+    private void aRecovery(AccessibilityNodeInfo root, boolean inApp, long now) {
+        AutoPlan.Screen sc = new AutoPlan.Screen();
+        sc.inApp = inApp;
+        sc.camera = root != null && !inApp
+                && String.valueOf(root.getPackageName()).toLowerCase().contains("camera");
+        AccessibilityNodeInfo alert = null;
+        String shown = "";
+        if (inApp) {
+            alert = findAlert(root);
+            sc.alert = alert != null || findText(root, "Photo obligatoire", 0) != null;
+            sc.modal = findId(root, "modale-cloture", 0) != null;
+            sc.searchBox = findId(root, "searchInput", 0) != null;
+            if (findId(root, "modelInputIdx", 0) != null) shown = readMeterId(root);
+            sc.meterReadable = !shown.isEmpty();
+        }
+        switch (AutoPlan.recover(sc, aBacks, now - aRecT)) {
+            case READY:
+                afterRecover(shown);
+                return;
+            case PRESS_OK:
+                pressOk(root, alert);
+                aPost(900);
+                return;
+            case CANCEL_MODAL: {
+                AccessibilityNodeInfo no = findText(root, "Annuler", 0);
+                if (no != null) {
+                    if (!tapNode(no)) clickUp(no);
+                } else {
+                    performGlobalAction(GLOBAL_ACTION_BACK);
+                }
+                aBacks++;
+                aPost(1200);
+                return;
+            }
+            case BACK:
+                log("reprise: retour (" + (aBacks + 1) + ")");
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                aBacks++;
+                aPost(1200);
+                return;
+            case SEARCH:
+                hop();
+                return;
+            case GIVE_UP:
+                autoStop("STOP: l'application d'origine n'est plus affichee");
+                return;
+            default:
+                aPost(500);
+        }
+    }
+
+    private void afterRecover(String shown) {
+        boolean same = !aId.isEmpty() && shown.equals(aId);
+        if (!aId.equals(aRetryId)) {
+            aRetryId = aId;
+            aRetries = 0;
+        }
+        switch (AutoPlan.after(same, aSeen.contains(shown), aRetries, aIrreversible)) {
+            case RETRY:
+                aRetries++;
+                log("[" + aId + "] nouvel essai " + aRetries + "/" + AutoPlan.MAX_RETRIES);
+                if (aRow != null && aRow.status != Meters.SENT) aRow.status = aPrevStatus;
+                aSeen.remove(aId);
+                aGo(A_READ, 500);
+                return;
+            case SWIPE_ON:
+                aFailed++;
+                log("[" + aId + "] laisse a reprendre, on passe au suivant");
+                clearIndexField();
+                aSwipe();
+                return;
+            case READ_SHOWN:
+                if (!aId.isEmpty()) aFailed++;
+                aGo(A_READ, 300);
+                return;
+            default:
+                if (!aId.isEmpty()) aFailed++;
+                hop();
+        }
+    }
+
+    /** Va chercher le prochain compteur de la liste de travail qui n'a pas encore ete essaye. */
+    private void hop() {
+        final Meters.Row next = AutoPlan.next(Meters.ROWS, aRow, aTried, aForce, Meters::isActive);
+        if (next == null) {
+            autoStop("FIN: tous les compteurs de la liste de travail ont ete essayes");
+            return;
+        }
+        aTried.add(next);
+        aRow = next;
+        aId = "";
+        log("aller au prochain compteur a faire: " + next.key);
+        aGo(A_HOP, 0);
+        handler.removeCallbacks(autoStep);
+        handler.removeCallbacks(gotoStep);
+        handler.removeCallbacks(searchStep);
+        afterGoto = new Runnable() {
+            @Override
+            public void run() {
+                if (!autoRunning || aPhase != A_HOP) return;
+                following = false;
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                String id = root == null ? "" : readMeterId(root);
+                if (id.isEmpty() || lookupRow(root, id) != next) {
+                    hopFailed("un autre compteur s'est ouvert");
+                    return;
+                }
+                aLost = 0;
+                aSeen.remove(id);
+                aGo(A_READ, 200);
+            }
+        };
+        gotoClosed = false;
+        gotoTabText = "";
+        fallbackKey = "";
+        startGoto(next.key);
+    }
+
+    private void hopFailed(String why) {
+        afterGoto = null;
+        if (aRow != null && aRow.status != Meters.SENT) aMark(Meters.ERROR, SKIP_TAG + why);
+        aFailed++;
+        if (++aLost >= AutoPlan.MAX_LOST_SEARCHES) {
+            autoStop("STOP: " + aLost + " recherches ratees d'affilee (clavier ou application a verifier)");
+            return;
+        }
+        startRecover();
+    }
+
+    // Rien ne bouge depuis 60 s (etape bloquee): meme traitement qu'un echec.
+    private String watchSig = "";
+    private long watchT = 0;
+    private final Runnable watchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (!autoRunning) return;
+            long now = SystemClock.uptimeMillis();
+            String sig = aPhase + ":" + aT + ":" + subPhaseT + ":" + photoPhase + ":" + photoT + ":" + gotoPhase
+                    + ":" + gotoT;
+            if (!sig.equals(watchSig)) {
+                watchSig = sig;
+                watchT = now;
+            } else if (now - watchT > 60000 && !stopFlag) {
+                watchT = now;
+                if (aPhase == A_HOP) {
+                    handler.removeCallbacks(gotoStep);
+                    handler.removeCallbacks(searchStep);
+                    gotoKey = null;
+                    gotoPhase = 0;
+                    hopFailed("recherche bloquee");
+                } else if (aPhase != A_RECOVER) {   // la reprise a ses propres delais
+                    aFail(Meters.ERROR, "STOP: etape bloquee depuis 60 s");
+                }
+            }
+            handler.postDelayed(this, 5000);
+        }
+    };
 
     private void aSwipe() {
         if (aSingle) {
@@ -4252,6 +4443,7 @@ public class ScanService extends AccessibilityService {
                 case A_ZL_CHECK: aCheck(root, inApp, now, false); break;
                 case A_ZL_CLOSE: aZlClose(root, inApp, now); break;
                 case A_ZL_NEXT: aZlNext(root, inApp, now); break;
+                case A_RECOVER: aRecovery(root, inApp, now); break;
                 default: break; // A_EN_WAIT / A_ZL_PHOTO: on attend la fin de l'envoi
             }
         }
@@ -4269,19 +4461,26 @@ public class ScanService extends AccessibilityService {
         if (inApp && findId(root, "modelInputIdx", 0) != null) id = readMeterId(root);
         if (id.isEmpty()) {
             if (now - aT > 8000) {
-                autoStop("STOP: ecran Releve ou numero de compteur illisible");
+                log("ecran Releve ou numero illisible: reprise");
+                aRow = null;
+                aId = "";
+                aIrreversible = false;
+                startRecover();
             } else {
                 aPost(POLL);
             }
             return;
         }
         if (aSeen.contains(id)) {
-            autoStop("STOP: compteur deja traite dans cette passe (" + id + ")");
+            log("compteur deja traite dans cette passe (" + id + ")");
+            hop();
             return;
         }
         aSeen.add(id);
         aId = id;
+        aRow = null;
         Meters.Row r = lookupRow(root, id);
+        if (r != null) aTried.add(r);
         if (r != null && !r.warn.isEmpty()) log("[" + id + "] " + r.warn);
         if (r == null) {
             String label = meterLabel(root);
@@ -4369,7 +4568,8 @@ public class ScanService extends AccessibilityService {
                 if (aSeen.contains(id)) {
                     // Deja traite: on est alle dans le mauvais sens (ou on a boucle)
                     if (aRecover >= 2) {
-                        autoStop("STOP: sens du swipe incertain, compteur deja traite (" + id + ")");
+                        log("sens du swipe incertain (" + id + ")");
+                        hop();
                         return;
                     }
                     if (aRecover == 0) flipSwipeDir();
@@ -4393,7 +4593,8 @@ public class ScanService extends AccessibilityService {
                 swipe(true);
                 aT = now;
             } else {
-                autoStop("FIN: le compteur ne change plus apres le swipe (" + aPrevId + ")");
+                log("le compteur ne change plus apres le swipe (" + aPrevId + ")");
+                hop();
                 return;
             }
         }
@@ -4437,6 +4638,11 @@ public class ScanService extends AccessibilityService {
         if (lab == null) {
             if (now - aT > 3000) aFail(Meters.ERROR, "STOP: ligne Annotation introuvable");
             else aPost(POLL);
+            return;
+        }
+        if (aOvAnn == null && !aId.isEmpty() && aId.equals(aAnnDone) && screenHasKey(root, aOptKey)) {
+            log("annotation deja en place: " + aOptKey);
+            aGo(A_EN_TAP, 200);
             return;
         }
         Rect r = new Rect();
@@ -4497,8 +4703,7 @@ public class ScanService extends AccessibilityService {
                 return;
             }
             log("options vues: " + texts);
-            // "retour" seulement si une liste couvre l'ecran Releve (sinon on quitterait le compteur)
-            if (!ann || findId(root, "modelInputIdx", 0) == null) performGlobalAction(GLOBAL_ACTION_BACK);
+            performGlobalAction(GLOBAL_ACTION_BACK);
             if (ann && aAnRetry < 1) {
                 // la liste s'est ouverte mais le choix n'y a pas ete vu (ecran en transition): on referme et on rouvre une fois
                 aAnRetry++;
@@ -4507,7 +4712,6 @@ public class ScanService extends AccessibilityService {
                 return;
             }
             if (ann) {
-                // jamais de passage au suivant: ce compteur reste a traiter a l'ecran
                 aFail(Meters.UNKNOWN, "STOP: annotation introuvable dans la liste: " + wanted);
             } else {
                 aFail(Meters.UNKNOWN, "STOP: anomalie inconnue: " + wanted
@@ -4529,6 +4733,7 @@ public class ScanService extends AccessibilityService {
         if (closed && screenHasKey(root, aOptKey)) {
             if (ann) {
                 log("annotation confirmee: " + aOptKey);
+                aAnnDone = aId;
                 aGo(A_EN_TAP, 200);
             } else {
                 log("anomalie confirmee: " + aOptKey);

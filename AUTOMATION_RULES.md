@@ -6,7 +6,10 @@ seul l'utilisateur peut confirmer qu'elle etait saine sur le terrain.
 ## Obligatoire
 1. Toute decision "traiter / sauter / arreter" se trouve dans `AutoRules.java`, jamais dans `ScanService`.
 2. Aucun compteur n'est saute sans trace (statut et note), sauf: deja envoye, hors tournees choisies, non suspect en mode confirmation.
-3. Apres un echec, un compteur avec anomalie ou annotation n'est jamais depasse (`AutoGuard`).
+3. (Demande de l'utilisateur, 27/12) Aucun compteur n'arrete la passe: echec note dans le tableau, 2 nouveaux essais,
+   puis compteur suivant (`AutoPlan`). Arrets restants: bouton Stop, application d'origine quittee plus de 60 s,
+   5 recherches ratees d'affilee, reglage "photo: arreter".
+   Jamais de second envoi apres un toucher sur "Cloturer".
 4. Toute correction d'un bug commence par un test qui le reproduit.
 5. On ne modifie pas l'attente d'un test existant et on ne supprime pas de test sans l'accord ecrit de l'utilisateur.
 6. Une branche = un seul changement. Pas de fusion ni de version finale sans tests verts ET essai sur telephone.
