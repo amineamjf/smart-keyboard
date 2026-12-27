@@ -5687,7 +5687,30 @@ public class ScanService extends AccessibilityService {
     }
 
     /** Touche le bouton Ok du message: geste, puis clic accessibilite, puis parent cliquable. */
+    private int okAttempt = 0;
+    private long okT = 0;
+
+    private boolean keyboardShown() {
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     private boolean pressOk(AccessibilityNodeInfo root, AccessibilityNodeInfo alert) {
+        long nowOk = SystemClock.uptimeMillis();
+        if (nowOk - okT > 3000) okAttempt = 0;   // nouveau message
+        okT = nowOk;
+        AutoPlan.Ok how = AutoPlan.okAction(keyboardShown(), okAttempt++);
+        KeyboardService kb = KeyboardService.instance;
+        if (how == AutoPlan.Ok.HIDE_KEYBOARD && kb != null) {
+            kb.requestHideSelf(0);
+            log("message: clavier ferme avant de toucher Ok");
+            return true;
+        }
         AccessibilityNodeInfo ok = findOkButton(root, 0);
         if (ok == null) {
             if (alert != null) {
@@ -5702,9 +5725,9 @@ public class ScanService extends AccessibilityService {
             }
             return false;
         }
-        boolean t = tapNode(ok);
-        if (!t) t = clickUp(ok);
-        log("message: Ok touche (" + t + ")");
+        boolean t = how == AutoPlan.Ok.CLICK ? clickUp(ok) : tapNode(ok);
+        if (!t) t = how == AutoPlan.Ok.CLICK ? tapNode(ok) : clickUp(ok);
+        log("message: Ok " + (how == AutoPlan.Ok.CLICK ? "clic" : "touche") + " (" + t + ")");
         return t;
     }
 

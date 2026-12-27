@@ -77,6 +77,19 @@ final class AutoPlan {
         return follow && NOT_FOUND.equals(why) ? 0 : lost + 1;
     }
 
+    // ---------- Fermer un message de l'application d'origine ----------
+
+    enum Ok { HIDE_KEYBOARD, TAP, CLICK }
+
+    /**
+     * Le toucher vise des coordonnees: clavier ouvert, il peut tomber sur le clavier. On le ferme d'abord;
+     * ensuite un essai sur deux par l'action "clic" du bouton, que rien ne peut recouvrir.
+     */
+    static Ok okAction(boolean keyboardShown, int attempt) {
+        if (keyboardShown && attempt < 2) return Ok.HIDE_KEYBOARD;
+        return attempt % 2 == 0 ? Ok.TAP : Ok.CLICK;
+    }
+
     // ---------- Retrouver l'ecran du releve apres un echec ----------
 
     enum Fix { WAIT, READY, PRESS_OK, CANCEL_MODAL, BACK, SEARCH, GIVE_UP }

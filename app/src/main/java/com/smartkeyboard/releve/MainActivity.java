@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 166 (Suivi base: compteur proche par glissement)";
+    private static final String VERSION = "Version 167 (Message Ok: clavier ferme avant)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;

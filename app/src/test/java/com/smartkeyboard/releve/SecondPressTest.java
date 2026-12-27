@@ -88,4 +88,12 @@ public class SecondPressTest {
         assertFalse(AutoPlan.lateSuccess(false, "A1", "A2", 0, a, b));   // autre type d'echec
         assertFalse(AutoPlan.lateSuccess(true, "A1", "A2", 0, a, ""));   // ecran a moitie affiche
     }
+
+    @Test
+    public void keyboardIsClosedBeforePressingOk() {
+        org.junit.Assert.assertEquals(AutoPlan.Ok.HIDE_KEYBOARD, AutoPlan.okAction(true, 0));
+        org.junit.Assert.assertEquals(AutoPlan.Ok.TAP, AutoPlan.okAction(false, 0));
+        org.junit.Assert.assertEquals(AutoPlan.Ok.CLICK, AutoPlan.okAction(false, 1));
+        org.junit.Assert.assertEquals(AutoPlan.Ok.TAP, AutoPlan.okAction(true, 2));   // clavier impossible a fermer
+    }
 }
