@@ -433,7 +433,7 @@ public class MainActivity extends Activity {
         TextView whGo = outlineBtn("Continuer au prochain", 0xFF1E4FD8, 0xFFC9D4EE, this::askContinue);
         TextView whList = outlineBtn("Voir les restants", 0xFF12286B, 0xFFC9D4EE, () -> {
             Intent ti = new Intent(this, TableActivity.class);
-            ti.putExtra("filter", 4);   // F_NEW: Non vus
+            ti.putExtra("filter", 11);   // F_REST: tout ce qui n'est pas termine
             startActivity(ti);
         });
         whRow.addView(whGo, new LinearLayout.LayoutParams(0, dp(52), 1f));

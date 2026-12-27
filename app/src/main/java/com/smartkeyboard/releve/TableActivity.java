@@ -36,7 +36,7 @@ public class TableActivity extends Activity {
     private static final int REQ_LOGF = 17;
     private static final int REQ_VERIF = 22;
     private static final int REQ_VERIF_SAVE = 23;
-    private static final int F_ALL = 0, F_SENT = 1, F_ORANGE = 2, F_ERR = 3, F_NEW = 4, F_UNL = 5, F_OUT = 6, F_PHOTO = 7, F_HIGH = 8, F_NEG = 9, F_SKIP = 10;
+    private static final int F_ALL = 0, F_SENT = 1, F_ORANGE = 2, F_ERR = 3, F_NEW = 4, F_UNL = 5, F_OUT = 6, F_PHOTO = 7, F_HIGH = 8, F_NEG = 9, F_SKIP = 10, F_REST = 11;
 
     private final ArrayList<Meters.Row> shown = new ArrayList<>();
     private java.util.HashMap<String, Long> medians = new java.util.HashMap<>();
@@ -101,6 +101,7 @@ public class TableActivity extends Activity {
             case F_ERR: return r.status == Meters.ERROR;
             case F_NEW: return r.status == Meters.NEW || r.status == Meters.SIM;
             case F_UNL: return Meters.isOffApp(r);
+            case F_REST: return RemainingRule.isRemaining(r, Meters.CLOSED, restCycle, restShared);
             case F_PHOTO: return Meters.hasPhoto(r);
             case F_HIGH: {
                 long cs = consOf(r);
@@ -117,7 +118,13 @@ public class TableActivity extends Activity {
         }
     }
 
+    // liste "Voir les restants", recalcule a chaque rafraichissement
+    private String restCycle = "";
+    private java.util.Set<String> restShared = new java.util.HashSet<>();
+
     private void reload() {
+        restCycle = CycleArchive.currentCycle(this);
+        restShared = RemainingRule.sharedContracts(Meters.ROWS);
         shown.clear();
         long nowM = android.os.SystemClock.uptimeMillis();
         if (mediansN != Meters.ROWS.size() || nowM - mediansAt > 8000) {
@@ -1673,9 +1680,9 @@ public class TableActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(dp(14), dp(10), dp(6), dp(6));
-        chipNames = new String[]{"Tous", "Envoy\u00E9s", "\u00C0 v\u00E9rifier", "Erreurs", "Non vus",
+        chipNames = new String[]{"Tous", "Restants", "Envoy\u00E9s", "\u00C0 v\u00E9rifier", "Erreurs", "Non vus",
                 "Hors application", "\u00C9lev\u00E9es", "N\u00E9gatifs", "\uD83D\uDCF7 Photos", "\u26A0 Saut\u00E9s auto"};
-        chipFilters = new int[]{F_ALL, F_SENT, F_ORANGE, F_ERR, F_NEW, F_UNL, F_HIGH, F_NEG, F_PHOTO, F_SKIP};
+        chipFilters = new int[]{F_ALL, F_REST, F_SENT, F_ORANGE, F_ERR, F_NEW, F_UNL, F_HIGH, F_NEG, F_PHOTO, F_SKIP};
         chipViews = new TextView[chipNames.length];
         for (int k = 0; k < chipNames.length; k++) {
             final int fk = chipFilters[k];

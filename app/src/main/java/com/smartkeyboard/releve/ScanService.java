@@ -1311,6 +1311,8 @@ public class ScanService extends AccessibilityService {
     private boolean subDirect = false;
     private int sub2Taps = 0;
     private long sub2TapT = 0;
+    private boolean aSecondFail = false, aSecondTimeout = false;   // local inhabite: 2e toucher sans reponse
+    private long aFailT = 0;   // DIAG (temporaire): mesure du temps de reprise
     private int subTaps = 0;
     private long subTapT = 0;
 
@@ -1499,16 +1501,19 @@ public class ScanService extends AccessibilityService {
                     return;
                 }
             } else if (subPhase == 5) {
+                boolean quick = AutoPlan.quickSecondPress(autoRunning && !aSingle, aRow);
                 if (dialog != null) {
+                    aSecondFail = quick;
                     finish("STOP: le message est revenu");
                     return;
                 }
                 if (meter.length() > 0 && !meter.equals(subMeter)) {
+                    log("DIAG J'ai fini 2: reponse en " + (now - subPhaseT) + " ms");
                     finish("FIN OK: compteur suivant");
                     return;
                 }
                 // 2e clic sans effet: meme ecran, meme valeur, pas de message -> on reclique
-                if (meter.equals(subMeter) && field != null && sub2Taps < 5 && now - sub2TapT > 1500
+                if (meter.equals(subMeter) && field != null && AutoPlan.mayRetapSecond(quick, now - sub2TapT, sub2Taps)
                         && textOf(field).replace(" ", "").equals(subValue)) {
                     AccessibilityNodeInfo again2 = findId(root, "btn-cloture-success", 0);
                     if (again2 != null) {
@@ -1519,7 +1524,10 @@ public class ScanService extends AccessibilityService {
                         log("J'ai fini 2: nouvel essai " + sub2Taps + " (" + t2 + ")");
                     }
                 }
-                if (now - subPhaseT > 9000) {
+                if (AutoPlan.secondTimedOut(quick, now - subPhaseT)) {
+                    log("DIAG J'ai fini 2: sans reponse apres " + (now - subPhaseT) + " ms, " + sub2Taps + " touchers");
+                    aSecondFail = quick;
+                    aSecondTimeout = quick;
                     finish("STOP: pas de changement apres la 2e validation");
                     return;
                 }
@@ -3973,6 +3981,7 @@ public class ScanService extends AccessibilityService {
 
     /** force=true: ne traite que les compteurs "index suspect", sans limite (confirmation en masse). */
     public void startAuto(boolean force) {
+        aFailT = 0;
         if (autoRunning) {
             log("auto deja en cours");
             return;
@@ -4207,6 +4216,7 @@ public class ScanService extends AccessibilityService {
     /** Tout echec d'un compteur passe ici: on le note d'abord, puis on retrouve l'ecran et on continue. */
     private void aFail(int status, String msg) {
         slowLeft = 8;
+        aFailT = SystemClock.uptimeMillis();
         log("ECHEC: " + msg + " | ecran: " + screenSummary());
         // reglage explicite de l'utilisateur ("photo: arreter") ou action sur un seul compteur: comme avant
         if (!autoRunning || aSingle || msg.contains("mode arret")) {
@@ -4261,6 +4271,7 @@ public class ScanService extends AccessibilityService {
                 afterRecover(shown);
                 return;
             case PRESS_OK:
+                aSecondTimeout = false;   // un message est apparu: plus de reussite tardive possible
                 pressOk(root, alert);
                 aPost(900);
                 return;
@@ -4298,7 +4309,23 @@ public class ScanService extends AccessibilityService {
             aRetryId = aId;
             aRetries = 0;
         }
-        switch (AutoPlan.after(same, aSeen.contains(shown), aRetries, aIrreversible)) {
+        AccessibilityNodeInfo lateRoot = aSecondTimeout ? getRootInActiveWindow() : null;
+        if (AutoPlan.lateSuccess(aSecondTimeout, aId, shown, aBacks, subMeter,
+                lateRoot == null ? "" : meterLabel(lateRoot))) {
+            log("[" + aId + "] reponse tardive de l'application: envoi reussi");
+            aSecondFail = false;
+            aSecondTimeout = false;
+            aSent++;
+            recordIndex();
+            if (aRow != null) {
+                GpsTrack.markAuto(this, aRow);
+                if (!aReview.isEmpty()) aRow.note += " | A VERIFIER: " + aReview;
+                saveTable(this);
+            }
+            aGo(A_READ, 300);
+            return;
+        }
+        switch (AutoPlan.after(same, aSeen.contains(shown), aRetries, aIrreversible, aSecondFail)) {
             case RETRY:
                 aRetries++;
                 log("[" + aId + "] nouvel essai " + aRetries + "/" + AutoPlan.MAX_RETRIES);
@@ -4458,6 +4485,8 @@ public class ScanService extends AccessibilityService {
     private void aRead(AccessibilityNodeInfo root, boolean inApp, long now) {
         aReview = "";
         aAnRetry = 0;
+        aSecondFail = false;
+        aSecondTimeout = false;
         String id = "";
         if (inApp && findId(root, "modelInputIdx", 0) != null) id = readMeterId(root);
         if (id.isEmpty()) {
@@ -4476,6 +4505,10 @@ public class ScanService extends AccessibilityService {
             log("compteur deja traite dans cette passe (" + id + ")");
             hop();
             return;
+        }
+        if (aFailT > 0) {
+            log("DIAG reprise: echec -> compteur " + id + " en " + (now - aFailT) + " ms");
+            aFailT = 0;
         }
         aSeen.add(id);
         aId = id;

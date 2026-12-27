@@ -71,4 +71,37 @@ final class AutoPlan {
         if (sameMeter) return !irreversible && retries < MAX_RETRIES ? Then.RETRY : Then.SWIPE_ON;
         return shownAlreadyDone ? Then.SEARCH : Then.READ_SHOWN;
     }
+
+    // ---------- 2e toucher sur "J'ai fini" ----------
+
+    /** Vrai: cas "local inhabite" en automatique, pour lequel l'echec du 2e toucher n'est pas rejoue. */
+    static boolean quickSecondPress(boolean autoPass, Meters.Row r) {
+        return autoPass && r != null && !AutoRules.hasAnomaly(r)
+                && (Meters.isInhabiteCode(r.annotation) || Meters.isInhabiteCode(r.anomaly));
+    }
+
+    /** Cas rapide: un seul toucher de secours (le toucher peut ne rien declencher dans l'application). */
+    static boolean mayRetapSecond(boolean quick, long sinceTapMs, int taps) {
+        return taps < (quick ? 2 : 5) && sinceTapMs > 1500;
+    }
+
+    static boolean secondTimedOut(boolean quick, long elapsedMs) {
+        return elapsedMs > (quick ? 4500 : 9000);
+    }
+
+    /**
+     * Apres le delai court, le compteur a change tout seul (aucun retour, aucun message ferme): l'application a
+     * repondu en retard, meme critere de reussite que pendant l'attente.
+     */
+    static boolean lateSuccess(boolean timedOut, String failedId, String shown, int backs,
+                               String labelAtSend, String labelNow) {
+        // le libelle "compteur : ..." doit etre lisible et different, comme pendant l'attente normale
+        return timedOut && backs == 0 && !failedId.isEmpty() && !shown.isEmpty() && !shown.equals(failedId)
+                && !labelNow.isEmpty() && !labelNow.equals(labelAtSend);
+    }
+
+    static Then after(boolean sameMeter, boolean shownAlreadyDone, int retries, boolean irreversible,
+                      boolean noRetry) {
+        return after(sameMeter, shownAlreadyDone, noRetry ? MAX_RETRIES : retries, irreversible);
+    }
 }
