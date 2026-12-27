@@ -1495,6 +1495,7 @@ public class ScanService extends AccessibilityService {
                 AccessibilityNodeInfo okp = findExact(root, "Ok", 0);
                 if (okp != null) tapNode(okp);
                 photoCount++;
+                if (autoRunning && !aId.isEmpty()) aPhotoAsked.add(aId);
                 startPhoto();
                 return;
             }
@@ -4173,6 +4174,7 @@ public class ScanService extends AccessibilityService {
         aTried.clear();
         aAgain.clear();
         aSecondRound = false;
+        aPhotoAsked.clear();
         aRow = null;
         aAnchor = null;
         aHopTarget = null;
@@ -4192,6 +4194,8 @@ public class ScanService extends AccessibilityService {
     private final java.util.HashSet<Meters.Row> aAgain = new java.util.HashSet<>();
     private boolean resumeChosen = false;
     private boolean aSecondRound = false;
+    /** Compteurs pour lesquels l'application a demande une photo: on ne retourne plus vers l'annotation. */
+    private final java.util.HashSet<String> aPhotoAsked = new java.util.HashSet<>();
     private android.app.AlertDialog resumeDialog;
     private String aReadAt = "";
 
@@ -4723,9 +4727,9 @@ public class ScanService extends AccessibilityService {
                 case A_READ: aRead(root, inApp, now); break;
                 case A_SW_WAIT: aSwWait(root, inApp, now); break;
                 case A_CLEAR: aClear(root, inApp); break;
-                case A_AN_OPEN: aAnOpen(root, inApp, now); break;
-                case A_AN_PICK: aPick(root, inApp, now, true); break;
-                case A_AN_CHECK: aCheck(root, inApp, now, true); break;
+                case A_AN_OPEN: if (!photoInsteadOfAnnotation(root, inApp)) aAnOpen(root, inApp, now); break;
+                case A_AN_PICK: if (!photoInsteadOfAnnotation(root, inApp)) aPick(root, inApp, now, true); break;
+                case A_AN_CHECK: if (!photoInsteadOfAnnotation(root, inApp)) aCheck(root, inApp, now, true); break;
                 case A_AN_BACK: aSwipeAfterBack(); break;
                 case A_EN_TAP: aEnTap(root, inApp, now); break;
                 case A_EN_TYPE: aEnType(root, inApp, now); break;
@@ -4876,6 +4880,10 @@ public class ScanService extends AccessibilityService {
                 return Smart.describe(row);
             }
         });
+        if (d.kind == AutoRules.Kind.ANNOTATION && aPhotoAsked.contains(id)) {
+            log("[" + id + "] photo deja demandee: index seul, sans rouvrir l'annotation");
+            d.kind = AutoRules.Kind.INDEX;
+        }
         if (d.mark >= 0) aMark(d.mark, d.note);
         if (d.kind == AutoRules.Kind.STOP) {
             autoStop(d.why + " (" + id + ")");
@@ -4976,6 +4984,16 @@ public class ScanService extends AccessibilityService {
     }
 
     // --- Annotation (ecran Releve) ---
+
+    /** Photo demandee pendant le choix de l'annotation: on abandonne l'annotation, l'index puis la photo suivent. */
+    private boolean photoInsteadOfAnnotation(AccessibilityNodeInfo root, boolean inApp) {
+        if (!inApp || aSingle || findText(root, "Photo obligatoire", 0) == null) return false;
+        log("[" + aId + "] photo demandee: on laisse l'annotation");
+        aPhotoAsked.add(aId);
+        pressOk(root, null);
+        aGo(A_EN_TAP, 900);
+        return true;
+    }
 
     private void aAnOpen(AccessibilityNodeInfo root, boolean inApp, long now) {
         AccessibilityNodeInfo lab = inApp ? findExact(root, "Annotation", 0) : null;
