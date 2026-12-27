@@ -40,6 +40,33 @@ final class AutoPlan {
         return null;
     }
 
+    // ---------- Suivi base pendant l'automatique ----------
+
+    /**
+     * Compteur a aller chercher au lieu de celui que l'application affiche, selon l'ordre de la base.
+     * null: traiter (ou passer) celui affiche. anchor = dernier compteur de la base lu dans la passe
+     * (null au depart: on garde le compteur ouvert s'il est a faire). target = celui qu'on vient de chercher.
+     */
+    static Meters.Row dbRedirect(List<Meters.Row> rows, Meters.Row anchor, Meters.Row shown, Meters.Row target,
+                                 Set<Meters.Row> tried, boolean force, Active active) {
+        if (shown == null || shown == target) return null;
+        if (anchor == null && !tried.contains(shown) && needsWork(shown, active.is(shown), force)) return null;
+        Meters.Row due = next(rows, anchor == null ? shown : anchor, tried, force, active);
+        return due == shown ? null : due;
+    }
+
+    // ---------- Application d'origine absente de l'ecran pendant une recherche ----------
+
+    enum Away { STOP_SILENT, WAIT, LAUNCH, FAIL }
+
+    /** follow=false ("Suivi base" coupe): comme avant, la recherche s'arrete sans rien faire. */
+    static Away away(boolean follow, long awayMs, int launches) {
+        if (!follow) return Away.STOP_SILENT;
+        if (awayMs >= 12000) return Away.FAIL;
+        if (launches == 0 && awayMs > 1500 || launches == 1 && awayMs > 6000) return Away.LAUNCH;
+        return Away.WAIT;
+    }
+
     // ---------- Retrouver l'ecran du releve apres un echec ----------
 
     enum Fix { WAIT, READY, PRESS_OK, CANCEL_MODAL, BACK, SEARCH, GIVE_UP }

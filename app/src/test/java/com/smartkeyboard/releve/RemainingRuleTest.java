@@ -62,14 +62,6 @@ public class RemainingRuleTest {
     }
 
     @Test
-    public void offAppAndExtraRowsAreNotListed() {
-        assertFalse(remaining(row("1", Meters.UNLISTED, "")));
-        Meters.Row x = row("2", Meters.EXTRA, "");
-        x.extra = true;
-        assertFalse(remaining(x));
-    }
-
-    @Test
     public void closureOfThisCycleWithSameIndexIsDone() {
         close("901", "112", "2026-12-20 09:00");
         assertFalse(remaining(row("1", Meters.ERROR, "112")));
@@ -110,5 +102,75 @@ public class RemainingRuleTest {
         assertFalse(remaining(r));
         closed.clear();                                       // aucune date connue: comme avant, envoye
         assertFalse(remaining(r));
+    }
+
+    // Demande ecrite de l'utilisateur (27/12): un releve a transmettre a la main n'est pas termine.
+    @Test
+    public void waitingForManualSendIsListed() {
+        assertTrue(remaining(row("1", Meters.UNLISTED, "112")));
+        Meters.Row q = row("2", Meters.NODATA, "112");
+        QuickLogic.apply(q, "112", "27/12 10:00");
+        assertTrue(remaining(q));
+        q.extra = true;                       // compteur hors tableau saisi a la main: toujours a transmettre
+        assertTrue(remaining(q));
+    }
+
+    @Test
+    public void manualReadingConfirmedByTheAppIsDone() {
+        Meters.Row q = row("2", Meters.NODATA, "");
+        QuickLogic.apply(q, "112", "27/12 10:00");
+        close("2", "112", "2026-12-27 11:00");
+        assertFalse(remaining(q));
+    }
+
+    @Test
+    public void meterOnlySeenInTheAppIsNotListed() {
+        Meters.Row x = row("2", Meters.EXTRA, "");
+        x.extra = true;
+        assertFalse(remaining(x));
+    }
+
+    @Test
+    public void homeCounterMatchesTheList() {
+        Meters.Row manual = row("3", Meters.UNLISTED, "112");
+        Meters.Row early = row("4", Meters.NEW, "");
+        early.note = ScanService.EARLY_TAG + " 3 j";
+        Meters.Row seen = row("5", Meters.EXTRA, "");
+        seen.extra = true;
+        List<Meters.Row> all = new ArrayList<>();
+        java.util.Collections.addAll(all, row("1", Meters.SENT, "112"), row("2", Meters.ERROR, "112"),
+                manual, early, seen);
+        int[] n = RemainingRule.counts(all, closed, CYCLE);
+        int listed = 0;
+        for (Meters.Row r : all) {
+            if (RemainingRule.isRemaining(r, closed, CYCLE, RemainingRule.sharedContracts(all))) listed++;
+        }
+        org.junit.Assert.assertArrayEquals(new int[]{4, 3, 1}, n);    // {total, restants, dont trop tot}
+        org.junit.Assert.assertEquals(listed, n[1]);
+    }
+
+    // ---------- Reponse tardive: un echec dementi par le journal de l'application ----------
+
+    private List<Meters.Row> confirmed(Meters.Row r) {
+        return RemainingRule.confirmedSent(java.util.Collections.singletonList(r), closed, CYCLE);
+    }
+
+    @Test
+    public void failureContradictedByTheAppLogIsSent() {
+        close("901", "112", "2026-12-27 11:00");
+        org.junit.Assert.assertEquals(1, confirmed(row("1", Meters.ERROR, "112")).size());
+    }
+
+    @Test
+    public void doubtNeverMarksSent() {
+        Meters.Row r = row("1", Meters.ERROR, "112");
+        assertTrue(confirmed(r).isEmpty());                                   // aucune trace
+        close("901", "112", "2026-11-25 09:00");
+        assertTrue(confirmed(r).isEmpty());                                   // cycle precedent
+        close("901", "90", "2026-12-27 11:00");
+        assertTrue(confirmed(r).isEmpty());                                   // autre index
+        close("901", "112", "2026-12-27 11:00");
+        assertTrue(confirmed(row("1", Meters.NEW, "112")).isEmpty());         // jamais essaye: pas touche
+        assertTrue(confirmed(row("1", Meters.ERROR, "")).isEmpty());          // rien n'a ete saisi
     }
 }

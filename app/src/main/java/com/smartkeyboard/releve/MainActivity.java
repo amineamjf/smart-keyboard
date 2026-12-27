@@ -211,23 +211,28 @@ public class MainActivity extends Activity {
         return (n.isEmpty() ? "" : n + " ") + "(" + r.key + ")";
     }
 
+    private int[] remainingCounts() {
+        return RemainingRule.counts(Meters.ROWS, Meters.CLOSED, CycleArchive.currentCycle(this));
+    }
+
     /** Texte de la carte "O\u00F9 j'en suis": restants, dernier compteur saisi, prochain \u00E0 faire. */
     private void updateResume() {
         if (resumeTxt == null) return;
         try {
-            int[] c = ResumePoint.counts(Meters.ROWS);
+            int[] c = remainingCounts();
             String k = lastEnteredKey();
             Meters.Row last = k.isEmpty() ? null : Meters.find(k);
             Meters.Row nxt = ResumePoint.next(Meters.ROWS, last);
             StringBuilder sb = new StringBuilder();
-            sb.append("Reste ").append(c[2]).append(" sur ").append(c[0]).append(" compteurs");
-            if (c[3] > 0) sb.append(" (dont ").append(c[3]).append(" trop t\u00F4t)");
+            sb.append("Reste ").append(c[1]).append(" sur ").append(c[0]).append(" compteurs");
+            if (c[2] > 0) sb.append(" (dont ").append(c[2]).append(" trop t\u00F4t)");
             if (last != null) {
                 sb.append("\nDernier saisi: ").append(shortName(last));
                 String t = last.readAt == null ? "" : last.readAt;
                 if (t.length() >= 16 && t.charAt(2) == '/') sb.append(" \u00E0 ").append(t, 11, 16);
             }
-            sb.append(nxt != null ? "\nProchain: " + shortName(nxt) : "\nTout est trait\u00E9");
+            sb.append(nxt != null ? "\nProchain: " + shortName(nxt)
+                    : c[1] > 0 ? "\nPlus rien \u00E0 saisir en automatique: voir les restants" : "\nTout est trait\u00E9");
             resumeTxt.setText(sb.toString());
         } catch (Throwable t) {
             resumeTxt.setText("");
@@ -242,10 +247,10 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Rien \u00E0 reprendre: tous les compteurs sont trait\u00E9s", Toast.LENGTH_SHORT).show();
             return;
         }
-        int[] c = ResumePoint.counts(Meters.ROWS);
+        int[] c = remainingCounts();
         new AlertDialog.Builder(this)
                 .setTitle("Continuer au prochain compteur ?")
-                .setMessage("Il reste " + c[2] + " compteurs. Premier: " + shortName(nxt)
+                .setMessage("Il reste " + c[1] + " compteurs. Premier: " + shortName(nxt)
                         + ". L'application d'origine s'ouvre sur ce compteur.")
                 .setPositiveButton("Aller et automatiser", (d, w) -> runContinue(true))
                 .setNeutralButton("Aller seulement", (d, w) -> runContinue(false))

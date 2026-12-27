@@ -1,5 +1,6 @@
 package com.smartkeyboard.releve;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,8 @@ final class RemainingRule {
      */
     static boolean isRemaining(Meters.Row r, Map<String, Meters.Closed> closed, String cycle,
                                Set<String> shared) {
-        if (r.extra || Meters.isOffApp(r)) return false;
+        // un compteur seulement vu dans l'application n'est pas a faire; un releve a transmettre a la main, si
+        if (r.extra && !Meters.isOffApp(r)) return false;
         if (r.note != null && r.note.contains(CANCELLED)) return true;
         boolean sent = r.status == Meters.SENT;
         if (sent && (r.note == null || !r.note.contains(FILLED))) return false;
@@ -39,6 +41,38 @@ final class RemainingRule {
         String of = c == null ? "" : cycleOfDate(c.date);
         if (sent) return !of.isEmpty() && !cycle.isEmpty() && !of.equals(cycle);
         return of.isEmpty() || !of.equals(cycle) || r.newIdx.isEmpty() || !digits(c.idx).equals(digits(r.newIdx));
+    }
+
+    /** {total, restants, dont trop tot}: meme critere et memes tournees que la liste "Voir les restants". */
+    static int[] counts(List<Meters.Row> rows, Map<String, Meters.Closed> closed, String cycle) {
+        Set<String> shared = sharedContracts(rows);
+        int total = 0, rest = 0, early = 0;
+        for (Meters.Row r : rows) {
+            if (r.extra && !Meters.isOffApp(r) || !Meters.isActive(r)) continue;
+            total++;
+            if (!isRemaining(r, closed, cycle, shared)) continue;
+            rest++;
+            if (ResumePoint.early(r)) early++;
+        }
+        return new int[]{total, rest, early};
+    }
+
+    /**
+     * Lignes notees en echec alors que le journal de l'application montre ce releve parti (meme compteur,
+     * meme index, cycle donne). Au moindre doute la ligne reste en echec.
+     */
+    static List<Meters.Row> confirmedSent(List<Meters.Row> rows, Map<String, Meters.Closed> closed, String cycle) {
+        List<Meters.Row> out = new ArrayList<>();
+        Set<String> shared = null;
+        for (Meters.Row r : rows) {
+            if (r.extra || r.status != Meters.ERROR || Meters.isOffApp(r)) continue;
+            String idx = digits(Meters.indexToSend(r));
+            if (idx.isEmpty() || r.note != null && r.note.contains(CANCELLED)) continue;
+            if (shared == null) shared = sharedContracts(rows);
+            Meters.Closed c = closureOf(r, closed, shared);
+            if (c != null && cycle.equals(cycleOfDate(c.date)) && digits(c.idx).equals(idx)) out.add(r);
+        }
+        return out;
     }
 
     /** La cloture qui concerne sans ambiguite ce compteur (par numero, sinon par contrat non partage). */

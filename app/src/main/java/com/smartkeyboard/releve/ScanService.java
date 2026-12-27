@@ -156,6 +156,39 @@ public class ScanService extends AccessibilityService {
         }
     }
 
+    /** Suivi base: on rouvre nous-memes l'application d'origine; apres 12 s on le dit au lieu de rester muet. */
+    private void searchAway(Runnable search, String pkg) {
+        long now = SystemClock.uptimeMillis();
+        if (awayT == 0) {
+            awayT = now;
+            log("autre appli " + pkg);
+        }
+        switch (AutoPlan.away(followDb, now - awayT, awayLaunches)) {
+            case STOP_SILENT:
+                return;
+            case LAUNCH:
+                awayLaunches++;
+                try {
+                    android.content.Intent li = getPackageManager().getLaunchIntentForPackage(APP);
+                    if (li != null) {
+                        li.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(li);
+                    }
+                    log("SUIVI: application d'origine hors ecran, ouverture " + awayLaunches);
+                } catch (Throwable t) {
+                    log("SUIVI: ouverture de l'application impossible: " + t.getClass().getSimpleName());
+                }
+                break;
+            case FAIL:
+                if (gotoKey != null) gotoFail("application d'origine pas a l'ecran");
+                return;
+            default:
+                break;
+        }
+        steps--;   // l'attente de l'application ne compte pas dans les pas de recherche
+        handler.postDelayed(search, 500);
+    }
+
     public void goSearch() {
         skipTrans = true;
         if (gotoKey == null) userSearch = true;   // recherche demandee par l'utilisateur
@@ -165,6 +198,8 @@ public class ScanService extends AccessibilityService {
         contTries = 0;
         lastTap = 0;
         t0 = SystemClock.uptimeMillis();
+        awayT = 0;
+        awayLaunches = 0;
         log("Recherche demandee");
         handler.removeCallbacks(searchStep);
         handler.post(searchStep);
@@ -176,6 +211,7 @@ public class ScanService extends AccessibilityService {
             steps++;
             if (steps > 160) {
                 log("abandon, delai depasse");
+                if (followDb && gotoKey != null) gotoFail("delai de recherche depasse");
                 return;
             }
             AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -185,9 +221,10 @@ public class ScanService extends AccessibilityService {
             }
             String pkg = String.valueOf(root.getPackageName());
             if (!APP.equals(pkg)) {
-                log("autre appli " + pkg);
+                searchAway(this, pkg);
                 return;
             }
+            awayT = 0;
             long now = SystemClock.uptimeMillis();
             AccessibilityNodeInfo box = findId(root, "searchInput", 0);
             if (box != null && !gotoTabText.isEmpty() && !closedTabDone) {
@@ -1313,6 +1350,9 @@ public class ScanService extends AccessibilityService {
     private long sub2TapT = 0;
     private boolean aSecondFail = false, aSecondTimeout = false;   // local inhabite: 2e toucher sans reponse
     private long aFailT = 0;   // DIAG (temporaire): mesure du temps de reprise
+    private Meters.Row aAnchor = null, aHopTarget = null;   // Suivi base: position de la passe dans la base
+    private long awayT = 0;
+    private int awayLaunches = 0;
     private int subTaps = 0;
     private long subTapT = 0;
 
@@ -1405,6 +1445,7 @@ public class ScanService extends AccessibilityService {
                     }
                 }
                 if (now - subPhaseT > 7500) {
+                    aSecondTimeout = autoRunning && !aSingle;   // la reponse peut encore arriver
                     finish("STOP: ni message ni changement apres 6 s");
                     return;
                 }
@@ -4018,8 +4059,11 @@ public class ScanService extends AccessibilityService {
         closureFlow = false;
         t0 = SystemClock.uptimeMillis();
         autoRunning = true;
+        reconcileSent();
         aTried.clear();
         aRow = null;
+        aAnchor = null;
+        aHopTarget = null;
         aId = "";
         aAnnDone = "";
         aFailed = 0;
@@ -4230,7 +4274,28 @@ public class ScanService extends AccessibilityService {
             aPrevStatus = aRow.status;
             aMark(status, SKIP_TAG + msg + (aIrreversible ? " | A VERIFIER: cloture peut-etre envoyee" : ""));
         }
+        LogAuto.run(this, false);   // le journal de l'application peut dementir l'echec
         startRecover();
+    }
+
+    /** Un releve que le journal de l'application montre parti n'est ni en echec ni a renvoyer. */
+    private void reconcileSent() {
+        try {
+            String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                    .format(new java.util.Date());
+            java.util.List<Meters.Row> done = RemainingRule.confirmedSent(Meters.ROWS, Meters.CLOSED,
+                    Meters.cycleOf(today, CycleArchive.CUT));
+            for (Meters.Row r : done) {
+                if (r.newIdx.isEmpty()) r.newIdx = Meters.indexToSend(r);
+                r.status = Meters.SENT;
+                r.note = (r.warn.isEmpty() ? "" : "\u26A0 " + r.warn + " | ")
+                        + "envoi confirme par le journal de l'application";
+                log("[" + r.key + "] " + r.note);
+            }
+            if (!done.isEmpty()) saveTable(this);
+        } catch (Throwable t) {
+            log("verification du journal impossible: " + t.getClass().getSimpleName());
+        }
     }
 
     private void cancelFlows() {
@@ -4331,6 +4396,7 @@ public class ScanService extends AccessibilityService {
                 log("[" + aId + "] nouvel essai " + aRetries + "/" + AutoPlan.MAX_RETRIES);
                 if (aRow != null && aRow.status != Meters.SENT) aRow.status = aPrevStatus;
                 aSeen.remove(aId);
+                aHopTarget = aRow;   // nouvel essai du meme compteur: pas de redirection "Suivi base"
                 aGo(A_READ, 500);
                 return;
             case SWIPE_ON:
@@ -4351,13 +4417,16 @@ public class ScanService extends AccessibilityService {
 
     /** Va chercher le prochain compteur de la liste de travail qui n'a pas encore ete essaye. */
     private void hop() {
-        final Meters.Row next = AutoPlan.next(Meters.ROWS, aRow, aTried, aForce, Meters::isActive);
+        reconcileSent();
+        Meters.Row from = followDb && aAnchor != null ? aAnchor : aRow;
+        final Meters.Row next = AutoPlan.next(Meters.ROWS, from, aTried, aForce, Meters::isActive);
         if (next == null) {
             autoStop("FIN: tous les compteurs de la liste de travail ont ete essayes");
             return;
         }
         aTried.add(next);
         aRow = next;
+        aHopTarget = next;
         aId = "";
         log("aller au prochain compteur a faire: " + next.key);
         aGo(A_HOP, 0);
@@ -4388,9 +4457,13 @@ public class ScanService extends AccessibilityService {
 
     private void hopFailed(String why) {
         afterGoto = null;
-        if (aRow != null && aRow.status != Meters.SENT) aMark(Meters.ERROR, SKIP_TAG + why);
+        aHopTarget = null;
+        // releve "a transmettre a la main" introuvable: c'est attendu, sa marque et son statut restent
+        boolean manual = aRow != null && Meters.isOffApp(aRow);
+        if (manual) log("[" + aRow.key + "] a transmettre a la main, toujours introuvable: " + why);
+        else if (aRow != null && aRow.status != Meters.SENT) aMark(Meters.ERROR, SKIP_TAG + why);
         aFailed++;
-        if (++aLost >= AutoPlan.MAX_LOST_SEARCHES) {
+        if (!manual && ++aLost >= AutoPlan.MAX_LOST_SEARCHES) {
             autoStop("STOP: " + aLost + " recherches ratees d'affilee (clavier ou application a verifier)");
             return;
         }
@@ -4510,10 +4583,24 @@ public class ScanService extends AccessibilityService {
             log("DIAG reprise: echec -> compteur " + id + " en " + (now - aFailT) + " ms");
             aFailT = 0;
         }
+        Meters.Row r = lookupRow(root, id);
+        if (followDb && !aSingle && r != null) {
+            // Suivi base: l'ordre de la base decide, pas celui de l'application d'origine
+            reconcileSent();
+            Meters.Row due = AutoPlan.dbRedirect(Meters.ROWS, aAnchor, r, aHopTarget, aTried, aForce,
+                    Meters::isActive);
+            if (due != null) {
+                log("SUIVI: ecran " + r.key + ", la base attend " + due.key);
+                aRow = r;
+                hop();
+                return;
+            }
+        }
+        aHopTarget = null;
         aSeen.add(id);
         aId = id;
         aRow = null;
-        Meters.Row r = lookupRow(root, id);
+        if (r != null && !r.extra) aAnchor = r;
         if (r != null) aTried.add(r);
         if (r != null && !r.warn.isEmpty()) log("[" + id + "] " + r.warn);
         if (r == null) {
@@ -4600,6 +4687,10 @@ public class ScanService extends AccessibilityService {
             String id = readMeterId(root);
             if (!id.isEmpty() && !id.equals(aPrevId)) {
                 if (aSeen.contains(id)) {
+                    if (followDb) {   // normal quand la passe suit la base: aRead renvoie au bon compteur
+                        aGo(A_READ, d(450));
+                        return;
+                    }
                     // Deja traite: on est alle dans le mauvais sens (ou on a boucle)
                     if (aRecover >= 2) {
                         log("sens du swipe incertain (" + id + ")");
