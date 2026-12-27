@@ -85,7 +85,7 @@ jobs:
           gh release upload apk-latest releve-clavier.apk --clobber
 
       - name: Publish test APK (separate release, only if signed like apk-latest)
-        if: github.ref_name == 'fix/auto-regression-v165'
+        if: github.ref_name == 'restore/all-features'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
