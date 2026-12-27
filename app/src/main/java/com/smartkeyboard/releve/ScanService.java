@@ -549,6 +549,7 @@ public class ScanService extends AccessibilityService {
     }
 
     private void startGoto(String key) {
+        handler.removeCallbacks(nearStep);
         gotoKey = key;
         gotoPhase = 0;
         gotoDirect = false;
@@ -819,6 +820,7 @@ public class ScanService extends AccessibilityService {
             if (findId(root, "modelInputIdx", 0) == null) return false;
             String cur = readMeterId(root);
             if (cur.isEmpty()) return false;
+            if (followDb) return startNear(cur, key);   // Suivi base: pas a pas, en apprenant l'ordre
             int hops = hopsTo(cur, key);
             if (hops == 0) return false;
             swipeFrom = cur;
@@ -834,6 +836,85 @@ public class ScanService extends AccessibilityService {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    // ---------- Suivi base: compteur proche = glissades, une par une, chaque passage est appris ----------
+
+    private int nearLeft = 0;
+    private boolean nearNext = true, nearPause = false;
+    private String nearFrom = "";
+    private long nearT = 0;
+
+    private boolean startNear(String cur, String key) {
+        int n = SwipePlan.plan(APP_NEXT, cur, key);
+        if (n == 0) return false;
+        nearNext = n > 0;
+        nearLeft = Math.abs(n);
+        nearFrom = cur;
+        nearPause = false;
+        if (!swipe(nearNext)) return false;
+        log("ALLER: proche, au plus " + nearLeft + " glissade(s) " + (nearNext ? "en avant" : "en arriere")
+                + " " + cur + " > " + key);
+        skipTrans = true;
+        nearT = SystemClock.uptimeMillis();
+        handler.removeCallbacks(nearStep);
+        handler.postDelayed(nearStep, d(450));
+        return true;
+    }
+
+    private final Runnable nearStep = new Runnable() {
+        @Override
+        public void run() {
+            if (gotoKey == null) return;
+            long now = SystemClock.uptimeMillis();
+            gotoT = now;   // la recherche avance: le chien de garde attend
+            if (nearPause) {
+                nearPause = false;
+                skipTrans = true;
+                swipe(nearNext);
+                nearT = now;
+                handler.postDelayed(this, d(450));
+                return;
+            }
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            String id = (root != null && APP.equals(String.valueOf(root.getPackageName())))
+                    ? readMeterId(root) : "";
+            if (id.isEmpty() || id.equals(nearFrom)) {
+                if (now - nearT > 2500) {
+                    log("ALLER: la glissade ne change pas de compteur, recherche");
+                    goSearch();
+                } else {
+                    handler.postDelayed(this, 250);
+                }
+                return;
+            }
+            noteTransition(nearNext ? nearFrom : id, nearNext ? id : nearFrom);
+            Meters.Row want = Meters.find(gotoKey);
+            if (id.equals(gotoKey) || want != null && lookupRow(root, id) == want) {
+                swipeArrived();
+                return;
+            }
+            if (--nearLeft <= 0) {
+                log("ALLER: pas a proximite (ecran " + id + "), recherche");
+                goSearch();
+                return;
+            }
+            nearFrom = id;
+            nearPause = true;
+            handler.postDelayed(this, d(300));
+        }
+    };
+
+    private void swipeArrived() {
+        log("ALLER: arrive par glissade");
+        following = followDb;
+        followTries = 0;
+        KeyboardService k = KeyboardService.instance;
+        if (k != null) k.showNow();
+        gotoKey = null;
+        gotoPhase = 0;
+        refreshStrip();
+        gotoSucceeded();
     }
 
     /**
@@ -877,15 +958,7 @@ public class ScanService extends AccessibilityService {
             String id = (root != null && APP.equals(String.valueOf(root.getPackageName())))
                     ? readMeterId(root) : "";
             if (id.equals(gotoKey)) {
-                log("ALLER: arrive par glissade");
-                following = followDb;
-                followTries = 0;
-                KeyboardService k = KeyboardService.instance;
-                if (k != null) k.showNow();
-                gotoKey = null;
-                gotoPhase = 0;
-                refreshStrip();
-                gotoSucceeded();
+                swipeArrived();
                 return;
             }
             log("ALLER: glissade sans effet (ecran " + id + "), recherche");
@@ -1177,6 +1250,7 @@ public class ScanService extends AccessibilityService {
         handler.removeCallbacks(followCheck);
         handler.removeCallbacks(swipeChain);
         handler.removeCallbacks(swipeCheck);
+        handler.removeCallbacks(nearStep);
         swipeLeft = 0;
         handler.removeCallbacks(syncStep);
         handler.removeCallbacks(todoStepR);
@@ -4088,6 +4162,7 @@ public class ScanService extends AccessibilityService {
         if (aPhase == A_HOP) {
             handler.removeCallbacks(gotoStep);
             handler.removeCallbacks(searchStep);
+            handler.removeCallbacks(nearStep);
             gotoKey = null;
             afterGoto = null;
         }
@@ -4488,6 +4563,7 @@ public class ScanService extends AccessibilityService {
                 if (aPhase == A_HOP) {
                     handler.removeCallbacks(gotoStep);
                     handler.removeCallbacks(searchStep);
+                    handler.removeCallbacks(nearStep);
                     gotoKey = null;
                     gotoPhase = 0;
                     hopFailed("recherche bloquee");
@@ -4686,6 +4762,8 @@ public class ScanService extends AccessibilityService {
         if (inApp) {
             String id = readMeterId(root);
             if (!id.isEmpty() && !id.equals(aPrevId)) {
+                // l'automatique apprend aussi l'ordre de l'application (glissade simple seulement)
+                if (followDb && aRecover == 0 && aSwipeTries == 0) noteTransition(aPrevId, id);
                 if (aSeen.contains(id)) {
                     if (followDb) {   // normal quand la passe suit la base: aRead renvoie au bon compteur
                         aGo(A_READ, d(450));
