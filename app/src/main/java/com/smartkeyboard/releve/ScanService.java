@@ -4251,7 +4251,8 @@ public class ScanService extends AccessibilityService {
             alert = findAlert(root);
             sc.alert = alert != null || findText(root, "Photo obligatoire", 0) != null;
             sc.modal = findId(root, "modale-cloture", 0) != null;
-            sc.searchBox = findId(root, "searchInput", 0) != null;
+            // ecran d'accueil ("Continuer"): "retour" quitterait l'application, goSearch sait en repartir
+            sc.searchBox = findId(root, "searchInput", 0) != null || findText(root, "Continuer", 0) != null;
             if (findId(root, "modelInputIdx", 0) != null) shown = readMeterId(root);
             sc.meterReadable = !shown.isEmpty();
         }
