@@ -130,4 +130,11 @@ public class SecondPressTest {
         org.junit.Assert.assertFalse(AutoPlan.hideBeforeSecond(false, 0));
         org.junit.Assert.assertFalse(AutoPlan.hideBeforeSecond(true, 3));
     }
+
+    @Test
+    public void byHandTheMessageNeverWaitsMoreThanHalfASecond() {
+        org.junit.Assert.assertEquals(700, AutoPlan.okWaitMs(true, false));
+        org.junit.Assert.assertEquals(500, AutoPlan.okWaitMs(false, false));
+        org.junit.Assert.assertEquals(250, AutoPlan.okWaitMs(false, true));
+    }
 }

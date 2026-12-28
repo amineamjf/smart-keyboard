@@ -1508,10 +1508,14 @@ public class ScanService extends AccessibilityService {
             }
             if (subPhase == 1) {
                 if (dialog != null) {
-                    if (now - subOkT > 700) {
+                    boolean batch = autoRunning && !aSingle;
+                    if (now - subOkT > AutoPlan.okWaitMs(batch, false)) {
                         subOkT = now;
                         subOkTries++;
+                        boolean shown = !batch && keyboardShown();
                         pressOk(root, dialog);
+                        // clavier en train de se fermer: on revient tout de suite toucher Ok
+                        if (shown) subOkT = now - AutoPlan.okWaitMs(false, false) + AutoPlan.okWaitMs(false, true);
                         if (subOkTries == 1) {
                             StringBuilder dsb = new StringBuilder();
                             dump(root, 0, dsb);
@@ -1622,9 +1626,10 @@ public class ScanService extends AccessibilityService {
                         return;
                     }
                     if (hideKbForSecond()) {   // l'ecran se redessine: le bouton est relu au tour suivant
-                        handler.postDelayed(submitStep, d(350));
+                        handler.postDelayed(submitStep, autoRunning && !aSingle ? d(350) : 150);
                         return;
                     }
+                    if (!(autoRunning && !aSingle)) kbHides = 0;   // les nouveaux essais ferment aussi le clavier
                     boolean t = tapNode(btn);
                     log("J'ai fini 2: toucher (" + t + ")");
                     subPhase = 5;
@@ -1670,7 +1675,7 @@ public class ScanService extends AccessibilityService {
                     AccessibilityNodeInfo again2 = findId(root, "btn-cloture-success", 0);
                     if (again2 != null) {
                         if (hideKbForSecond()) {
-                            handler.postDelayed(submitStep, d(350));
+                            handler.postDelayed(submitStep, autoRunning && !aSingle ? d(350) : 150);
                             return;
                         }
                         sub2Taps++;
@@ -5214,6 +5219,10 @@ public class ScanService extends AccessibilityService {
             return;
         }
         if (aTries == 0) kbHides = 0;
+        if (aSingle && hideKbForSecond()) {   // a la main: le clavier cache la ligne Annotation
+            aPost(150);
+            return;
+        }
         if (hideKbForButton()) {
             aTries++;
             aPost(350);

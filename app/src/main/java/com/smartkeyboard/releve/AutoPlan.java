@@ -90,6 +90,12 @@ final class AutoPlan {
         return attempt % 2 == 0 ? Ok.TAP : Ok.CLICK;
     }
 
+    /** Attente entre deux touchers sur le "Ok" du message; a la main jamais plus d'une demi-seconde. */
+    static long okWaitMs(boolean batch, boolean keyboardClosing) {
+        if (batch) return 700;
+        return keyboardClosing ? 250 : 500;
+    }
+
     // ---------- Automatique groupee: ne pas sortir de l'application, reessayer les echecs ----------
 
     /** 2e "retour" d'une recherche. En groupe: seulement si l'ecran du compteur est toujours la apres 2,5 s. */
