@@ -64,6 +64,7 @@ public class ScanService extends AccessibilityService {
     private int photoPhase = 0;
     private long photoT = 0;
     private int photoCount = 0;
+    private int camShots = 0;
     private boolean afterPhoto = false;
     private int photoTaps = 0;
     private long photoMsgSeen = 0;
@@ -357,6 +358,7 @@ public class ScanService extends AccessibilityService {
         afterGoto = autoStartAfter ? new Runnable() {
             @Override
             public void run() {
+                if (!timeActive()) resumeChosen = true;   // "Continuer" a deja choisi le compteur
                 startAuto(false);
             }
         } : null;
@@ -1488,7 +1490,7 @@ public class ScanService extends AccessibilityService {
                     return;
                 }
                 photoMsgSeen = 0;
-                if (photoCount >= 1) {
+                if (photoCount >= 1 && !(autoRunning && !aSingle)) {
                     finish("STOP: photo encore demandee apres la prise");
                     return;
                 }
@@ -3291,6 +3293,7 @@ public class ScanService extends AccessibilityService {
         photoBackT = 0;
         photoTaps = 0;
         photoSnap = 0;
+        camShots = 0;
         photoT = SystemClock.uptimeMillis();
         log("PHOTO: OK touche, ouverture de l'appareil photo");
         handler.postDelayed(photoStep, 500);
@@ -3308,6 +3311,9 @@ public class ScanService extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             String pkg = root == null ? "" : String.valueOf(root.getPackageName());
             boolean inApp = APP.equals(pkg);
+            // automatique groupee: on recommence les touchers tant que la photo n'est pas prise
+            boolean batch = autoRunning && !aSingle;
+            boolean cam = root != null && !inApp && pkg.toLowerCase().contains("camera");
 
             if (photoPhase == 1) {
                 if (inApp && (closureFlow || findText(root, "Photo obligatoire", 0) == null)) {
@@ -3317,6 +3323,12 @@ public class ScanService extends AccessibilityService {
                     photoT = now;
                     handler.postDelayed(photoStep, 300);
                     return;
+                }
+                if (batch && inApp && now - photoT > 1500) {
+                    AccessibilityNodeInfo okw = findExact(root, "Ok", 0);
+                    if (okw != null) tapNode(okw);
+                    photoT = now;
+                    log("PHOTO: message encore la, Ok re-touche");
                 }
                 if (now - photoT > 3000) {
                     photoPhase = 0;
@@ -3331,12 +3343,35 @@ public class ScanService extends AccessibilityService {
                     handler.postDelayed(photoStep, PHOTO_DELAY_MS);
                     return;
                 }
+                if (batch && inApp && now - photoT > 2500) {
+                    if (!closureFlow && findText(root, "Photo obligatoire", 0) != null) {
+                        photoPhase = 1;
+                        photoT = now;
+                        handler.postDelayed(photoStep, POLL);
+                        return;
+                    }
+                    if (closureFlow || findId(root, "modelInputIdx", 0) != null) {
+                        log("PHOTO: l'appareil ne s'est pas ouvert, bouton re-touche");
+                        if (closureFlow) tapCameraClosure();
+                        else tapCamera();
+                        photoT = now;
+                        handler.postDelayed(photoStep, 300);
+                        return;
+                    }
+                }
                 if (now - photoT > 5000) {
                     photoPhase = 0;
                     finish("STOP: l'appareil photo ne s'ouvre pas");
                     return;
                 }
             } else if (photoPhase == 3) {
+                if (batch && inApp) {   // jamais de declencheur hors de l'appareil photo
+                    photoPhase = 5;
+                    photoT = now;
+                    handler.postDelayed(photoStep, 100);
+                    return;
+                }
+                camShots++;
                 boolean ok = tap(0.5f, 0.856f);
                 log("PHOTO: declencheur touche (" + ok + ")");
                 photoPhase = 4;
@@ -3377,6 +3412,12 @@ public class ScanService extends AccessibilityService {
                         handler.postDelayed(photoStep, 500);
                         return;
                     }
+                    if (cam && AutoPlan.reshoot(batch, now - photoT, camShots)) {
+                        log("PHOTO: pas de validation, declencheur a retoucher");
+                        photoPhase = 3;
+                        handler.postDelayed(photoStep, 100);
+                        return;
+                    }
                     if (!photoDumped && now - photoT > 3000) {
                         photoDumped = true;
                         StringBuilder sb = new StringBuilder();
@@ -3393,6 +3434,24 @@ public class ScanService extends AccessibilityService {
                     }
                 }
             } else if (photoPhase == 5) {
+                if (batch && cam) {   // l'appareil est encore la: valider, sinon reprendre la photo
+                    if (now - photoT > 1500) {
+                        photoT = now;
+                        AccessibilityNodeInfo again = findConfirm(root, 0);
+                        if (again != null) {
+                            log("PHOTO: valider re-touche (" + tapNode(again) + ")");
+                        } else if (photoTaps < 3) {
+                            photoTaps++;
+                            log("PHOTO: valider re-touche (" + tap(0.793f, 0.862f) + ")");
+                        } else {
+                            photoTaps = 0;
+                            photoPhase = 3;
+                            log("PHOTO: toujours dans l'appareil, nouvelle photo");
+                        }
+                    }
+                    handler.postDelayed(photoStep, 500);
+                    return;
+                }
                 if (closureFlow) {
                     if (inApp && findText(root, "Cl\u00f4turer l", 0) != null) {
                         photoPhase = 0;
@@ -4149,6 +4208,9 @@ public class ScanService extends AccessibilityService {
             return;
         }
         if (!force && timeActive() && !resumeChosen && askResume()) return;
+        if (!force && !timeActive() && !resumeChosen && askNext()) return;
+        final Meters.Row from = resumeFrom;
+        resumeFrom = null;
         resumeChosen = false;
         handler.removeCallbacks(gotoStep);
         handler.removeCallbacks(followCheck);
@@ -4186,7 +4248,64 @@ public class ScanService extends AccessibilityService {
         handler.removeCallbacks(watchdog);
         handler.postDelayed(watchdog, 5000);
         log((force ? "AUTO (suspects confirmes) demarre: " : "AUTO demarre: ") + (live ? "REEL" : "SIMULATION") + ", " + modeName());
-        aGo(A_READ, 100);
+        if (from != null && !force) startAfter(from);
+        else aGo(A_READ, 100);
+    }
+
+    // ---------- Reprendre apres le dernier compteur envoye ----------
+
+    private Meters.Row resumeFrom = null;
+
+    /** true: la question est affichee, le depart attend la reponse. false: rien a reprendre. */
+    private boolean askNext() {
+        if (resumeDialog != null && resumeDialog.isShowing()) return true;
+        reconcileSent();
+        final Meters.Row last = AutoPlan.lastDone(Meters.ROWS, mark("autoKey"));
+        if (last == null) return false;
+        Meters.Row next = AutoPlan.next(Meters.ROWS, last, AutoPlan.deferred(Meters.ROWS), false, Meters::isActive);
+        if (next == null) return false;
+        int all = 0;
+        for (Meters.Row r : Meters.ROWS) if (AutoPlan.needsWork(r, Meters.isActive(r), false)) all++;
+        try {
+            android.app.AlertDialog d = new android.app.AlertDialog.Builder(this,
+                    android.R.style.Theme_Material_Light_Dialog_Alert)
+                    .setTitle("Compteur suivant : " + next.key)
+                    .setMessage("Dernier envoy\u00E9 : " + last.key + "\nReste " + all + ".")
+                    .setPositiveButton("Reprendre", (x, w) -> nextStart(last))
+                    .setNeutralButton("Depuis le d\u00E9but", (x, w) -> nextStart(null))
+                    .setNegativeButton("Annuler", null)
+                    .create();
+            d.getWindow().setType(android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
+            d.show();
+            resumeDialog = d;
+            return true;
+        } catch (Throwable t) {
+            log("reprise: question impossible a afficher: " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private void nextStart(Meters.Row last) {
+        handler.postDelayed(() -> {   // le temps que la question disparaisse de l'ecran
+            resumeChosen = true;
+            resumeFrom = last;
+            startAuto(false);
+        }, 500);
+    }
+
+    /** Va au compteur qui suit le dernier envoye; les anciens echecs attendent la fin de la tournee. */
+    private void startAfter(Meters.Row last) {
+        aRow = last;
+        aAnchor = last;
+        aTried.addAll(AutoPlan.deferred(Meters.ROWS));
+        Meters.Row next = AutoPlan.next(Meters.ROWS, last, aTried, false, Meters::isActive);
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        String shown = root == null || !APP.equals(String.valueOf(root.getPackageName())) ? "" : readMeterId(root);
+        if (next != null && !shown.isEmpty() && lookupRow(root, shown) == next) {
+            aGo(A_READ, 100);   // deja a l'ecran
+            return;
+        }
+        hop();
     }
 
     // ---------- Automatique groupee par heure de lecture ----------
@@ -4214,7 +4333,9 @@ public class ScanService extends AccessibilityService {
 
     /** La marque n'avance que sur un envoi reel de l'automatique groupee (jamais sur une saisie a la main). */
     private void markResume(Meters.Row r) {
-        if (r == null || r.extra || !live || aSingle || aForce || !timeActive()) return;
+        if (r == null || r.extra || !live || aSingle || aForce) return;
+        getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("autoKey", r.key).apply();
+        if (!timeActive()) return;
         getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("markTour", Meters.tourneeOf(r))
                 .putString("markKey", r.key).putString("markAt", aReadAt).apply();
     }
@@ -5288,6 +5409,7 @@ public class ScanService extends AccessibilityService {
         photoBackT = 0;
         photoTaps = 0;
         photoSnap = 0;
+        camShots = 0;
         photoT = SystemClock.uptimeMillis();
         log("PHOTO (cloture): ouverture de l'appareil photo");
         handler.postDelayed(photoStep, 400);

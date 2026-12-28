@@ -107,6 +107,36 @@ final class AutoPlan {
         return out;
     }
 
+    // ---------- Photo en automatique groupee ----------
+
+    /**
+     * Retoucher le declencheur: en groupe seulement, sans limite. Apres chaque 3e toucher on laisse
+     * d'abord agir le toucher de secours sur la validation (7 s).
+     */
+    static boolean reshoot(boolean batch, long sinceShotMs, int shots) {
+        return batch && shots % 3 != 0 && sinceShotMs > 2500;
+    }
+
+    // ---------- Reprise apres le dernier compteur envoye ----------
+
+    /** Le compteur memorise s'il est bien envoye, sinon le dernier envoye du tableau; null: rien d'envoye. */
+    static Meters.Row lastDone(List<Meters.Row> rows, String savedKey) {
+        Meters.Row last = null;
+        for (Meters.Row r : rows) {
+            if (r.extra || r.status != Meters.SENT) continue;
+            if (r.key.equals(savedKey)) return r;
+            last = r;
+        }
+        return last;
+    }
+
+    /** Anciens echecs, a ne pas reprendre avant la fin de la tournee. */
+    static Set<Meters.Row> deferred(List<Meters.Row> rows) {
+        Set<Meters.Row> out = new java.util.HashSet<>();
+        for (Meters.Row r : rows) if (r.status == Meters.ERROR) out.add(r);
+        return out;
+    }
+
     // ---------- "J'ai fini" en automatique groupee ----------
 
     /** Le clavier cache le bas de l'ecran: on le ferme avant le bouton (3 fois au plus, puis on touche quand meme). */
