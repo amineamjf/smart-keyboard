@@ -23,7 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "Version 175 (Clavier ferme au 2e J'ai fini)";
+    private static final String VERSION = "Version 176 (Glissade rapide selon la base)";
     private static final int REQ_IMPORT = 11;
     private TextView out;
     private TextView summary;

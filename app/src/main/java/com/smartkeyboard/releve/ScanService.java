@@ -851,25 +851,30 @@ public class ScanService extends AccessibilityService {
 
     // ---------- Suivi base: compteur proche = glissades, une par une, chaque passage est appris ----------
 
+    /** Glissade rapide: duree du geste, premiere verification, pause avant la suivante (ms). */
+    private static final long NEAR_SWIPE_MS = 150, NEAR_CHECK_MS = 250, NEAR_PAUSE_MS = 180;
+
     private int nearLeft = 0;
     private boolean nearNext = true, nearPause = false;
     private String nearFrom = "";
     private long nearT = 0;
 
     private boolean startNear(String cur, String key) {
-        int n = SwipePlan.plan(APP_NEXT, cur, key);
+        AccessibilityNodeInfo screen = getRootInActiveWindow();
+        Meters.Row curRow = screen == null ? null : lookupRow(screen, cur);
+        int n = SwipePlan.steps(APP_NEXT, Meters.ROWS, cur, key, curRow, Meters.find(key));
         if (n == 0) return false;
         nearNext = n > 0;
         nearLeft = Math.abs(n);
         nearFrom = cur;
         nearPause = false;
-        if (!swipe(nearNext)) return false;
+        if (!swipe(nearNext, NEAR_SWIPE_MS)) return false;
         log("ALLER: proche, au plus " + nearLeft + " glissade(s) " + (nearNext ? "en avant" : "en arriere")
                 + " " + cur + " > " + key);
         skipTrans = true;
         nearT = SystemClock.uptimeMillis();
         handler.removeCallbacks(nearStep);
-        handler.postDelayed(nearStep, d(450));
+        handler.postDelayed(nearStep, NEAR_CHECK_MS);
         return true;
     }
 
@@ -882,9 +887,9 @@ public class ScanService extends AccessibilityService {
             if (nearPause) {
                 nearPause = false;
                 skipTrans = true;
-                swipe(nearNext);
+                swipe(nearNext, NEAR_SWIPE_MS);
                 nearT = now;
-                handler.postDelayed(this, d(450));
+                handler.postDelayed(this, NEAR_CHECK_MS);
                 return;
             }
             AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -895,7 +900,7 @@ public class ScanService extends AccessibilityService {
                     log("ALLER: la glissade ne change pas de compteur, recherche");
                     goSearch();
                 } else {
-                    handler.postDelayed(this, 250);
+                    handler.postDelayed(this, 80);
                 }
                 return;
             }
@@ -912,7 +917,7 @@ public class ScanService extends AccessibilityService {
             }
             nearFrom = id;
             nearPause = true;
-            handler.postDelayed(this, d(300));
+            handler.postDelayed(this, NEAR_PAUSE_MS);
         }
     };
 
@@ -5713,6 +5718,10 @@ public class ScanService extends AccessibilityService {
 
     /** Glisse horizontalement sur la banniere du compteur (suivant = de gauche a droite). */
     private boolean swipe(boolean next) {
+        return swipe(next, 300);
+    }
+
+    private boolean swipe(boolean next, long durationMs) {
         DisplayMetrics d = dm();
         float y = d.heightPixels * 0.22f;
         AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -5730,7 +5739,7 @@ public class ScanService extends AccessibilityService {
         Path p = new Path();
         p.moveTo(x1, y);
         p.lineTo(x2, y);
-        GestureDescription.StrokeDescription st = new GestureDescription.StrokeDescription(p, 0, 300);
+        GestureDescription.StrokeDescription st = new GestureDescription.StrokeDescription(p, 0, durationMs);
         return dispatchGesture(new GestureDescription.Builder().addStroke(st).build(), null, null);
     }
 
