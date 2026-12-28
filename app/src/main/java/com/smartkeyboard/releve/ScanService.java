@@ -831,9 +831,9 @@ public class ScanService extends AccessibilityService {
             if (findId(root, "modelInputIdx", 0) == null) return false;
             String cur = readMeterId(root);
             if (cur.isEmpty()) return false;
-            if (followDb) return startNear(cur, key);   // Suivi base: pas a pas, en apprenant l'ordre
             int hops = hopsTo(cur, key);
-            if (hops == 0) return false;
+            // chemin connu: glissades enchainees; sinon, proche dans la base: pas a pas; sinon recherche
+            if (hops == 0) return followDb && startNear(cur, key);
             swipeFrom = cur;
             boolean ok = swipe(true);
             log("ALLER: " + hops + " glissade(s) " + cur + " > " + key + " (" + ok + ")");
