@@ -4278,6 +4278,7 @@ public class ScanService extends AccessibilityService {
             }
             logRead = true;
             startAuto(false);
+            logRead = false;   // meme si le depart a ete refuse
         });
     }
 
