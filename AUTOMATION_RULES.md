@@ -16,6 +16,9 @@ seul l'utilisateur peut confirmer qu'elle etait saine sur le terrain.
    affiche (arret: bouton Stop); au demarrage, proposer le compteur apres le dernier envoye, echecs a la fin.
    Avant de partir: lire le journal du mois (`LogResume`): deja cloture = Envoye avec note; contrat complete
    seulement si index et heure ne laissent qu une possibilite.
+   (Demande de l utilisateur, 28/12) Saisie a la main: pas d attente fixe entre les deux "J'ai fini", chaque etape
+   attend seulement que l ecran soit pret. Ligne notee "cloture peut-etre envoyee": aucune passe automatique ne la
+   traite (`AutoRules.maybeSent`), la note et l index restent. Reussite tardive reconnue pour tous les compteurs.
 4. Toute correction d'un bug commence par un test qui le reproduit.
 5. On ne modifie pas l'attente d'un test existant et on ne supprime pas de test sans l'accord ecrit de l'utilisateur.
 6. Une branche = un seul changement. Pas de fusion ni de version finale sans tests verts ET essai sur telephone.

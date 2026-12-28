@@ -1440,17 +1440,19 @@ public class ScanService extends AccessibilityService {
             }, d(350));
         }
         log("ENVOI REEL " + value + ", " + subMeter + ", J'ai fini 1 touche"
-                + (subEqual ? " (egal a l'ancien: attente 1 s)" : ""));
-        handler.postDelayed(submitStep, subEqual ? 1000 : 150);
+                + (subEqual ? " (egal a l'ancien)" : ""));
+        final boolean batch = autoRunning && !aSingle;
+        handler.postDelayed(submitStep, AutoPlan.stepMs(batch, subEqual ? 1000 : 150, POLL));
         return true;
     }
 
+    private boolean treeDumped = false;
     private long subOkT = 0;
     private int subOkTries = 0;
     private boolean subDirect = false;
     private int sub2Taps = 0;
     private long sub2TapT = 0;
-    private boolean aSecondFail = false, aSecondTimeout = false;   // local inhabite: 2e toucher sans reponse
+    private boolean aSecondFail = false, aSecondTimeout = false;   // 2e toucher sans reponse
     private long aFailT = 0;   // DIAG (temporaire): mesure du temps de reprise
     private Meters.Row aAnchor = null, aHopTarget = null;   // Suivi base: position de la passe dans la base
     private long awayT = 0;
@@ -1516,7 +1518,8 @@ public class ScanService extends AccessibilityService {
                         pressOk(root, dialog);
                         // clavier en train de se fermer: on revient tout de suite toucher Ok
                         if (shown) subOkT = now - AutoPlan.okWaitMs(false, false) + AutoPlan.okWaitMs(false, true);
-                        if (subOkTries == 1) {
+                        if (subOkTries == 1 && (batch || !treeDumped)) {
+                            treeDumped = true;
                             StringBuilder dsb = new StringBuilder();
                             dump(root, 0, dsb);
                             log("ARBRE message:\n" + dsb);
@@ -1534,7 +1537,7 @@ public class ScanService extends AccessibilityService {
                     subOkTries = 0;
                     subPhase = 2;
                     subPhaseT = now;
-                    handler.postDelayed(submitStep, d(250));
+                    handler.postDelayed(submitStep, AutoPlan.stepMs(autoRunning && !aSingle, d(250), POLL));
                     return;
                 } else if (meter.length() > 0 && !meter.equals(subMeter)) {
                     finish("FIN OK: compteur suivant apres une seule validation");
@@ -1570,7 +1573,7 @@ public class ScanService extends AccessibilityService {
                     subKbTries = 0;
                     subNudged = false;
                     subDirect = false;
-                    handler.postDelayed(submitStep, d(250));
+                    handler.postDelayed(submitStep, AutoPlan.stepMs(autoRunning && !aSingle, d(250), POLL));
                     return;
                 }
                 if (now - subPhaseT > 5000) {
@@ -1580,11 +1583,13 @@ public class ScanService extends AccessibilityService {
             } else if (subPhase == 3) {
                 KeyboardService k = KeyboardService.instance;
                 if (field != null && isEmptyField(field) && k != null
+                        && AutoPlan.readyToType(autoRunning && !aSingle, field.isFocused(), keyboardShown(),
+                                now - subPhaseT, d(250))
                         && k.typeText(subValue)) {
                     log("saisie de " + subValue);
                     subPhase = 4;
                     subPhaseT = now;
-                    handler.postDelayed(submitStep, 150);
+                    handler.postDelayed(submitStep, AutoPlan.stepMs(autoRunning && !aSingle, 150, POLL));
                     return;
                 }
                 // dernier recours: ecrire la valeur directement dans le champ
@@ -1688,7 +1693,7 @@ public class ScanService extends AccessibilityService {
                 if (AutoPlan.secondTimedOut(quick, now - subPhaseT)) {
                     log("DIAG J'ai fini 2: sans reponse apres " + (now - subPhaseT) + " ms, " + sub2Taps + " touchers");
                     aSecondFail = quick;
-                    aSecondTimeout = quick;
+                    aSecondTimeout = autoRunning && !aSingle;   // la reponse peut encore arriver
                     finish("STOP: pas de changement apres la 2e validation");
                     return;
                 }
@@ -1722,8 +1727,9 @@ public class ScanService extends AccessibilityService {
             try {
                 Meters.Row r = Meters.find(subKey);
                 if (r != null && !r.extra && r.status != Meters.SENT) {
+                    String n = AutoRules.keepMaybeSent(r, "index " + r.newIdx + " non confirme: " + msg);
                     r.status = Meters.ERROR;
-                    r.note = "index " + r.newIdx + " non confirme: " + msg;
+                    r.note = n;
                     saveTable(this);
                 }
             } catch (Exception ignored) {
@@ -4599,8 +4605,9 @@ public class ScanService extends AccessibilityService {
 
     private void aMark(int status, String note) {
         if (aRow != null) {
+            String n = status == Meters.SENT ? note : AutoRules.keepMaybeSent(aRow, note);
             aRow.status = status;
-            aRow.note = (aRow.warn.isEmpty() ? "" : "\u26A0 " + aRow.warn + " | ") + note;
+            aRow.note = (aRow.warn.isEmpty() ? "" : "\u26A0 " + aRow.warn + " | ") + n;
         }
         saveTable(this);
         log("[" + aId + "] " + note);
@@ -4671,7 +4678,7 @@ public class ScanService extends AccessibilityService {
         cancelFlows();
         if (aRow != null && aRow.status != Meters.SENT) {
             aPrevStatus = aRow.status;
-            aMark(status, SKIP_TAG + msg + (aIrreversible ? " | A VERIFIER: cloture peut-etre envoyee" : ""));
+            aMark(status, SKIP_TAG + msg + (aIrreversible ? " | " + AutoRules.MAYBE_SENT : ""));
         }
         LogAuto.run(this, false);   // le journal de l'application peut dementir l'echec
         startRecover();
@@ -5047,7 +5054,7 @@ public class ScanService extends AccessibilityService {
         aRow = r;
         aReadAt = r.readAt;
         // Toutes les regles de saut / arret / traitement sont dans AutoRules (voir AUTOMATION_RULES.md).
-        AutoRules.Decision ex = AutoRules.excluded(r, Meters.isActive(r), aForce);
+        AutoRules.Decision ex = AutoRules.excluded(r, Meters.isActive(r), aForce, aSingle);
         if (ex != null) {
             log("[" + id + "] " + ex.why);
             aSwipe();

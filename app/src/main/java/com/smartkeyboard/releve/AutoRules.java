@@ -60,6 +60,25 @@ final class AutoRules {
     }
 
     /** Lignes a ne pas traiter du tout (avant toute lecture de l'ecran). null = continuer. */
+    /** Trace laissee quand l'echec arrive apres le toucher sur "Cloturer". */
+    static final String MAYBE_SENT = "A VERIFIER: cloture peut-etre envoyee";
+
+    /** Cloture peut-etre deja partie et jamais confirmee: aucune passe automatique ne la renvoie. */
+    static boolean maybeSent(Meters.Row r) {
+        return r != null && r.status != Meters.SENT && r.note != null && r.note.contains(MAYBE_SENT);
+    }
+
+    /** Une nouvelle note ne doit pas effacer cette trace. */
+    static String keepMaybeSent(Meters.Row r, String note) {
+        return maybeSent(r) && !note.contains(MAYBE_SENT) ? note + " | " + MAYBE_SENT : note;
+    }
+
+    /** single: action demandee sur ce seul compteur, l'utilisateur est devant: on ne bloque pas. */
+    static Decision excluded(Meters.Row r, boolean active, boolean force, boolean single) {
+        if (!single && maybeSent(r)) return skip("cloture peut-etre envoyee: a verifier a la main, saute");
+        return excluded(r, active, force);
+    }
+
     static Decision excluded(Meters.Row r, boolean active, boolean force) {
         if (!active) return skip("hors des tournees choisies, saute");
         if (r.status == Meters.SENT) return skip("deja envoye, saute");

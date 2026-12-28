@@ -18,7 +18,7 @@ final class AutoPlan {
 
     /** Compteur de la liste de travail: quelque chose a saisir et pas encore envoye. */
     static boolean needsWork(Meters.Row r, boolean active, boolean force) {
-        if (r == null || r.extra || !active) return false;
+        if (r == null || r.extra || !active || AutoRules.maybeSent(r)) return false;
         if (r.status == Meters.SENT || r.status == Meters.UNLISTED || r.status == Meters.EXTRA) return false;
         if (force && r.status != Meters.SUSPECT) return false;
         return AutoRules.hasAnomaly(r) || Meters.isInhabiteCode(r.anomaly) || !Meters.indexToSend(r).isEmpty();
@@ -94,6 +94,24 @@ final class AutoPlan {
     static long okWaitMs(boolean batch, boolean keyboardClosing) {
         if (batch) return 700;
         return keyboardClosing ? 250 : 500;
+    }
+
+    // ---------- Saisie a la main: pas d'attente fixe entre les deux "J'ai fini" ----------
+
+    /**
+     * Attente avant de relire l'ecran entre deux etapes d'un envoi. En groupe: inchangee. A la main: un tour de
+     * lecture seulement, chaque etape verifie elle-meme que l'ecran est pret.
+     */
+    static long stepMs(boolean batch, long batchMs, long pollMs) {
+        return batch ? batchMs : pollMs;
+    }
+
+    /**
+     * Apres le toucher sur le champ vide: a la main on saisit des que le champ a le focus et que le clavier est
+     * la; sinon au plus tard apres l'ancienne attente. En groupe: cette attente est deja passee.
+     */
+    static boolean readyToType(boolean batch, boolean focused, boolean keyboardShown, long sinceTapMs, long oldMs) {
+        return batch || focused && keyboardShown || sinceTapMs >= oldMs;
     }
 
     // ---------- Automatique groupee: ne pas sortir de l'application, reessayer les echecs ----------
