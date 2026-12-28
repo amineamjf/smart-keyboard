@@ -1616,7 +1616,7 @@ public class ScanService extends AccessibilityService {
                         finish("STOP: bouton J'ai fini introuvable");
                         return;
                     }
-                    if (hideKbForButton()) {   // l'ecran se redessine: le bouton est relu au tour suivant
+                    if (hideKbForSecond()) {   // l'ecran se redessine: le bouton est relu au tour suivant
                         handler.postDelayed(submitStep, d(350));
                         return;
                     }
@@ -1664,7 +1664,7 @@ public class ScanService extends AccessibilityService {
                         && textOf(field).replace(" ", "").equals(subValue)) {
                     AccessibilityNodeInfo again2 = findId(root, "btn-cloture-success", 0);
                     if (again2 != null) {
-                        if (hideKbForButton()) {
+                        if (hideKbForSecond()) {
                             handler.postDelayed(submitStep, d(350));
                             return;
                         }
@@ -1723,6 +1723,10 @@ public class ScanService extends AccessibilityService {
         photoMsgSeen = 0;
         closureFlow = false;
         log(msg);
+        if (kbBack) {   // saisie a la main: le clavier revient pour le compteur suivant
+            kbBack = false;
+            handler.postDelayed(refocus, 1200);
+        }
         if (msg.startsWith("STOP")) slowLeft = 8;
         else if (msg.startsWith("FIN OK") && slowLeft > 0) slowLeft--;
         if (msg.startsWith("FIN OK")) recordIndex();
@@ -6064,6 +6068,19 @@ public class ScanService extends AccessibilityService {
         kbHides++;
         k.requestHideSelf(0);
         log("clavier ferme avant J'ai fini");
+        return true;
+    }
+
+    private boolean kbBack = false;
+
+    /** 2e "J'ai fini", a la main comme en groupe: ferme le clavier. true = attendre avant de toucher. */
+    private boolean hideKbForSecond() {
+        KeyboardService k = KeyboardService.instance;
+        if (k == null || !AutoPlan.hideBeforeSecond(keyboardShown(), kbHides)) return false;
+        kbHides++;
+        k.requestHideSelf(0);
+        if (!(autoRunning && !aSingle)) kbBack = true;
+        log("clavier ferme avant J'ai fini 2");
         return true;
     }
 

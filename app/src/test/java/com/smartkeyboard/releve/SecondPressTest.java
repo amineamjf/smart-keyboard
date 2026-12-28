@@ -123,4 +123,11 @@ public class SecondPressTest {
         assertEquals(java.util.Collections.singletonList(a),
                 AutoPlan.failedToRetry(rows, new java.util.HashSet<>(rows)));
     }
+
+    @Test
+    public void keyboardIsClosedBeforeTheSecondPressAlsoByHand() {
+        org.junit.Assert.assertTrue(AutoPlan.hideBeforeSecond(true, 0));
+        org.junit.Assert.assertFalse(AutoPlan.hideBeforeSecond(false, 0));
+        org.junit.Assert.assertFalse(AutoPlan.hideBeforeSecond(true, 3));
+    }
 }

@@ -162,8 +162,9 @@ final class LogImport {
                     cl.note = "identique";
                 } else {
                     cl.note = "different du tableau (tableau: " + r.newIdx + ")";
-                    r.note = "journal de l'application: " + idx + " (non ecrase)"
-                            + (r.note.isEmpty() ? "" : " | " + r.note);
+                    String seen = "journal de l'application: " + idx + " (non ecrase)";
+                    // une seule fois: chaque lecture du journal allongeait la note et le tableau
+                    if (!r.note.contains(seen)) r.note = seen + (r.note.isEmpty() ? "" : " | " + r.note);
                 }
             }
             Meters.CLOSED.put(client, cl);

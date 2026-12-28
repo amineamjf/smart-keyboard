@@ -144,6 +144,11 @@ final class AutoPlan {
         return batch && keyboardShown && hides < 3;
     }
 
+    /** Avant le 2e "J'ai fini" le clavier est ferme dans tous les cas (3 fois au plus). */
+    static boolean hideBeforeSecond(boolean keyboardShown, int hides) {
+        return keyboardShown && hides < 3;
+    }
+
     // ---------- Retrouver l'ecran du releve apres un echec ----------
 
     enum Fix { WAIT, READY, PRESS_OK, CANCEL_MODAL, BACK, SEARCH, GIVE_UP }
