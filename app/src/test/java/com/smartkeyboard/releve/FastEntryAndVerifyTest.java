@@ -69,4 +69,19 @@ public class FastEntryAndVerifyTest {
         assertTrue(AutoRules.keepMaybeSent(maybe(), "index 12 non confirme").contains(AutoRules.MAYBE_SENT));
         assertEquals("n", AutoRules.keepMaybeSent(row("", Meters.NEW), "n"));
     }
+
+    @Test
+    public void theApplicationLogStillConfirmsAPossiblySentMeter() {
+        Meters.Row m = maybe();
+        m.contrat = "1272508";
+        Meters.Closed c = new Meters.Closed();
+        c.key = "1272508";
+        c.idx = "12";
+        c.date = "2026-12-28 10:00:00";
+        java.util.Map<String, Meters.Closed> log = new java.util.HashMap<>();
+        log.put(c.key, c);
+        assertEquals(1, LogResume.markClosed(Arrays.asList(m), log, "2026-12").size());
+        assertEquals(Meters.SENT, m.status);
+        assertFalse(AutoRules.maybeSent(m));
+    }
 }
