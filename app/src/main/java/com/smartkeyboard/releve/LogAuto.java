@@ -47,6 +47,55 @@ final class LogAuto {
         return s.isEmpty() ? null : Uri.parse(s);
     }
 
+    /**
+     * Avant une reprise de l'automatique: lit les journaux de tout le mois, puis appelle done sur le fil
+     * principal avec "" ou la raison pour laquelle le journal n'a pas pu servir.
+     */
+    static void runCycle(final Context ctx, final java.util.function.Consumer<String> done) {
+        final Context c = ctx.getApplicationContext();
+        final Handler ui = new Handler(Looper.getMainLooper());
+        final Uri tree = tree(c);
+        if (tree == null) {
+            done.accept("dossier logs non choisi");
+            return;
+        }
+        if (running) {
+            ui.postDelayed(() -> runCycle(c, done), 500);
+            return;
+        }
+        running = true;
+        lastRun = System.currentTimeMillis();
+        new Thread(() -> {
+            String why = "";
+            try {
+                ScanService.ensureLoaded(c);
+                ContentResolver cr = c.getContentResolver();
+                ArrayList<Uri> uris = new ArrayList<>();
+                String docId = DocumentsContract.getTreeDocumentId(tree);
+                Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
+                long limit = System.currentTimeMillis() - 40L * 24 * 3600 * 1000;
+                try (Cursor q = cr.query(kids, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED}, null, null, null)) {
+                    while (q != null && q.moveToNext()) {
+                        if (DocumentsContract.Document.MIME_TYPE_DIR.equals(q.getString(1))) continue;
+                        long lm = q.isNull(2) ? 0 : q.getLong(2);
+                        if (lm != 0 && lm < limit) continue;
+                        uris.add(DocumentsContract.buildDocumentUriUsingTree(tree, q.getString(0)));
+                    }
+                }
+                LogImport.Result rr = LogImport.runFiles(cr, uris, new File(c.getFilesDir(), "closed.tsv"), true);
+                if (rr.blocked) why = rr.msg;
+                else if (rr.filled > 0) ScanService.saveTable(c);
+            } catch (Throwable e) {
+                why = "lecture impossible: " + e.getMessage();
+            }
+            running = false;
+            final String w = why;
+            ui.post(() -> done.accept(w));
+        }).start();
+    }
+
     /** force: ignore l'intervalle de 10 minutes et affiche toujours un message. */
     static void run(final Context ctx, final boolean force) {
         final Context c = ctx.getApplicationContext();

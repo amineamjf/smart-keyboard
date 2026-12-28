@@ -76,7 +76,7 @@ final class RemainingRule {
     }
 
     /** La cloture qui concerne sans ambiguite ce compteur (par numero, sinon par contrat non partage). */
-    private static Meters.Closed closureOf(Meters.Row r, Map<String, Meters.Closed> closed, Set<String> shared) {
+    static Meters.Closed closureOf(Meters.Row r, Map<String, Meters.Closed> closed, Set<String> shared) {
         Meters.Closed byMeter = closed.get(r.key);
         if (byMeter != null && !byMeter.meter.isEmpty() && Meters.key(byMeter.meter).equals(r.key)) return byMeter;
         String contract = digits(Meters.contractOf(r));
@@ -88,7 +88,7 @@ final class RemainingRule {
     }
 
     /** Cycle "AAAA-MM" d'une date de cloture ("" si inconnue). */
-    private static String cycleOfDate(String date) {
+    static String cycleOfDate(String date) {
         Matcher m = ISO.matcher(date);
         if (m.find()) return Meters.cycleOf(m.group(), CycleArchive.CUT);
         m = DMY.matcher(date);

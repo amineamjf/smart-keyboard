@@ -1742,6 +1742,7 @@ public class ScanService extends AccessibilityService {
             }
             final String prevIdx = r.newIdx;
             r.newIdx = subValue;
+            addWitness(r, subValue);
             lastSentKey = subKey;
             try {
                 getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("lastSent", subKey).apply();
@@ -4207,6 +4208,11 @@ public class ScanService extends AccessibilityService {
             toast("Aucun compteur suspect a confirmer");
             return;
         }
+        if (!force && !resumeChosen && !logRead) {
+            readLogThenStart();
+            return;
+        }
+        logRead = false;
         if (!force && timeActive() && !resumeChosen && askResume()) return;
         if (!force && !timeActive() && !resumeChosen && askNext()) return;
         final Meters.Row from = resumeFrom;
@@ -4255,12 +4261,81 @@ public class ScanService extends AccessibilityService {
     // ---------- Reprendre apres le dernier compteur envoye ----------
 
     private Meters.Row resumeFrom = null;
+    private boolean logRead = false, logBusy = false;
+
+    /** Lit le journal de l'application d'origine avant de partir: le deja cloture n'est plus cherche. */
+    private void readLogThenStart() {
+        if (logBusy) return;
+        logBusy = true;
+        toast("Lecture du journal...");
+        LogAuto.runCycle(this, why -> {
+            logBusy = false;
+            if (!why.isEmpty()) {
+                log("journal non utilise: " + why);
+                toast("Journal non utilise : " + why);
+            } else {
+                applyLog();
+            }
+            logRead = true;
+            startAuto(false);
+        });
+    }
+
+    private void applyLog() {
+        if (autoRunning || busy) return;
+        try {
+            for (Meters.Row r : LogResume.link(Meters.ROWS, Meters.CLOSED, readWitnesses())) {
+                log("[" + r.key + "] contrat " + r.contrat + " trouve dans le journal (meme index, meme moment)");
+            }
+            java.util.List<Meters.Row> done = LogResume.markClosed(Meters.ROWS, Meters.CLOSED, cycleNow());
+            for (Meters.Row r : done) log("[" + r.key + "] " + r.note);
+            log("journal: " + done.size() + " compteur(s) deja cloture(s), non recherches");
+            saveTable(this);
+        } catch (Throwable t) {
+            log("journal impossible a appliquer: " + t.getClass().getSimpleName());
+        }
+    }
+
+    private String cycleNow() {
+        return Meters.cycleOf(new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                .format(new java.util.Date()), CycleArchive.CUT);
+    }
+
+    /** Releves envoyes pour des compteurs sans numero de contrat (pour les retrouver dans le journal). */
+    private void addWitness(Meters.Row r, String idx) {
+        if (r == null || r.extra || !live || !Meters.contractOf(r).isEmpty()) return;
+        try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(
+                new java.io.File(getFilesDir(), "witness.tsv"), true), "UTF-8")) {
+            w.write(r.key + "\t" + idx + "\t" + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
+                    java.util.Locale.US).format(new java.util.Date()) + "\n");
+        } catch (Exception e) {
+            log("temoin non enregistre: " + e.getMessage());
+        }
+    }
+
+    private java.util.List<LogResume.Witness> readWitnesses() {
+        java.util.List<LogResume.Witness> out = new java.util.ArrayList<>();
+        java.io.File f = new java.io.File(getFilesDir(), "witness.tsv");
+        if (!f.exists()) return out;
+        try (java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String[] p = line.split("\t");
+                if (p.length >= 3) out.add(new LogResume.Witness(p[0], p[1], p[2]));
+            }
+        } catch (Exception e) {
+            log("temoins illisibles: " + e.getMessage());
+        }
+        return out;
+    }
 
     /** true: la question est affichee, le depart attend la reponse. false: rien a reprendre. */
     private boolean askNext() {
         if (resumeDialog != null && resumeDialog.isShowing()) return true;
         reconcileSent();
-        final Meters.Row last = AutoPlan.lastDone(Meters.ROWS, mark("autoKey"));
+        Meters.Row read = LogResume.lastRead(Meters.ROWS, Meters.CLOSED, cycleNow());
+        final Meters.Row last = read != null ? read : AutoPlan.lastDone(Meters.ROWS, mark("autoKey"));
         if (last == null) return false;
         Meters.Row next = AutoPlan.next(Meters.ROWS, last, AutoPlan.deferred(Meters.ROWS), false, Meters::isActive);
         if (next == null) return false;
@@ -4270,7 +4345,7 @@ public class ScanService extends AccessibilityService {
             android.app.AlertDialog d = new android.app.AlertDialog.Builder(this,
                     android.R.style.Theme_Material_Light_Dialog_Alert)
                     .setTitle("Compteur suivant : " + next.key)
-                    .setMessage("Dernier envoy\u00E9 : " + last.key + "\nReste " + all + ".")
+                    .setMessage("Dernier lu : " + last.key + "\nReste " + all + ".")
                     .setPositiveButton("Reprendre", (x, w) -> nextStart(last))
                     .setNeutralButton("Depuis le d\u00E9but", (x, w) -> nextStart(null))
                     .setNegativeButton("Annuler", null)
