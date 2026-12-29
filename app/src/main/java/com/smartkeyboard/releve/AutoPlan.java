@@ -121,6 +121,29 @@ final class AutoPlan {
         return expected != null && shown != null && !expected.isEmpty() && !shown.isEmpty() && !expected.equals(shown);
     }
 
+    // ---------- A la main: "Ok" vite, et ne pas s'arreter sur un echec ----------
+
+    /** Attente avant de retoucher "Ok" a la main: courte pour les 3 premiers essais, puis comme avant. */
+    static long okRetryByHandMs(int tries) {
+        return tries <= 3 ? 200 : 500;
+    }
+
+    /** Reprises d'un envoi a la main apres un echec (soit 6 essais en tout). */
+    static final int MAX_SEND_RETRIES = 5;
+
+    /**
+     * A la main seulement, et tant que le meme compteur est a l'ecran. Jamais apres Stop, ni pour la photo,
+     * ni quand le compteur a change.
+     */
+    static boolean retrySend(boolean batch, String msg, int done, boolean sameMeter) {
+        if (batch || !sameMeter || done >= MAX_SEND_RETRIES || msg == null) return false;
+        String[] again = {"STOP: message impossible a fermer", "STOP: ni message ni changement",
+                "STOP: champ non vide", "STOP: clavier pas pret", "STOP: bouton J'ai fini introuvable",
+                "STOP: champ=", "STOP: le message est revenu", "STOP: pas de changement"};
+        for (String a : again) if (msg.startsWith(a)) return true;
+        return false;
+    }
+
     // ---------- Automatique groupee: ne pas sortir de l'application, reessayer les echecs ----------
 
     /** 2e "retour" d'une recherche. En groupe: seulement si l'ecran du compteur est toujours la apres 2,5 s. */

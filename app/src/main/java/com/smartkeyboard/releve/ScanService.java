@@ -1390,6 +1390,7 @@ public class ScanService extends AccessibilityService {
             boolean tf = tapNode(field);
             if (KeyboardService.instance != null) KeyboardService.instance.showNow();
             busy = true;
+            subResends = 0;
             subPhase = 3;
             subPhaseT = SystemClock.uptimeMillis();
             subRetried = false;
@@ -1438,6 +1439,8 @@ public class ScanService extends AccessibilityService {
         subOkT = 0;
         subPhaseT = SystemClock.uptimeMillis();
         subTaps = 1;
+        subResends = 0;
+        msgSeenT = 0;
         subTapT = subPhaseT;
         if (later) {
             handler.postDelayed(() -> {
@@ -1535,13 +1538,11 @@ public class ScanService extends AccessibilityService {
             if (subPhase == 1) {
                 if (dialog != null) {
                     boolean batch = autoRunning && !aSingle;
-                    if (now - subOkT > AutoPlan.okWaitMs(batch, false)) {
+                    if (msgSeenT == 0) msgSeenT = now;
+                    if (now - subOkT > (batch ? AutoPlan.okWaitMs(true, false) : AutoPlan.okRetryByHandMs(subOkTries))) {
                         subOkT = now;
                         subOkTries++;
-                        boolean shown = !batch && keyboardShown();
                         pressOk(root, dialog);
-                        // clavier en train de se fermer: on revient tout de suite toucher Ok
-                        if (shown) subOkT = now - AutoPlan.okWaitMs(false, false) + AutoPlan.okWaitMs(false, true);
                         if (subOkTries == 1 && (batch || !treeDumped)) {
                             treeDumped = true;
                             StringBuilder dsb = new StringBuilder();
@@ -1558,6 +1559,8 @@ public class ScanService extends AccessibilityService {
                     return;
                 } else if (subOkTries > 0) {
                     // message ferme: on passe a la ressaisie
+                    log("TEMPS Ok: message ferme " + (now - msgSeenT) + " ms apres son apparition");
+                    msgSeenT = 0;
                     subOkTries = 0;
                     subPhase = 2;
                     subPhaseT = now;
@@ -1758,7 +1761,50 @@ public class ScanService extends AccessibilityService {
         saveTable(this);
     }
 
+    private int subResends = 0;
+    private long msgSeenT = 0;
+
+    /** A la main: au lieu de s'arreter, ressaisit le meme index sur le meme compteur. true = envoi relance. */
+    private boolean resend(String msg) {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || !APP.equals(String.valueOf(root.getPackageName()))) return false;
+        boolean same = !subMeter.isEmpty() && subMeter.equals(meterLabel(root));
+        if (stopFlag || !AutoPlan.retrySend(autoRunning && !aSingle, msg, subResends, same)) return false;
+        AccessibilityNodeInfo field = findId(root, "modelInputIdx", 0);
+        long now = SystemClock.uptimeMillis();
+        long wait = POLL;
+        if (findAlert(root) != null) {
+            subPhase = 1;                       // "Ok", puis ressaisie
+        } else if (field == null) {
+            return false;
+        } else if (isEmptyField(field)) {
+            subPhase = 2;                       // toucher le champ et ressaisir
+        } else if (subValue.equals(textOf(field).replace(" ", ""))) {
+            subPhase = 1;                       // valeur en place: retoucher "J'ai fini"
+            subTaps = 0;
+            subTapT = now - 2000;
+        } else {
+            clearField(field);
+            subPhase = 2;
+            wait = 300;
+        }
+        subResends++;
+        subOkTries = 0;
+        subOkT = 0;
+        msgSeenT = 0;
+        kbHides = 0;
+        subPhaseT = now;
+        log(msg + " -> nouvel essai " + subResends + "/" + AutoPlan.MAX_SEND_RETRIES);
+        handler.removeCallbacks(submitStep);
+        handler.postDelayed(submitStep, wait);
+        return true;
+    }
+
     private void finish(String msg) {
+        if (busy && msg.startsWith("STOP") && resend(msg)) return;
+        if (msg.startsWith("STOP") && subResends >= AutoPlan.MAX_SEND_RETRIES) {
+            toast("Index " + subValue + " non confirme apres " + (subResends + 1) + " essais");
+        }
         if (msg.startsWith("STOP") && !autoRunning && subKey != null && !subKey.isEmpty()) {
             try {
                 Meters.Row r = Meters.find(subKey);
@@ -6267,7 +6313,10 @@ public class ScanService extends AccessibilityService {
         KeyboardService kb = KeyboardService.instance;
         if (how == AutoPlan.Ok.HIDE_KEYBOARD && kb != null) {
             kb.requestHideSelf(0);
-            log("message: clavier ferme avant de toucher Ok");
+            // a la main: le clic "accessibilite" ne peut pas tomber sur le clavier, inutile d'attendre sa fermeture
+            AccessibilityNodeInfo now0 = autoRunning && !aSingle ? null : findOkButton(root, 0);
+            if (now0 != null) log("message: Ok clic immediat (" + clickUp(now0) + ")");
+            else log("message: clavier ferme avant de toucher Ok");
             return true;
         }
         AccessibilityNodeInfo ok = findOkButton(root, 0);
