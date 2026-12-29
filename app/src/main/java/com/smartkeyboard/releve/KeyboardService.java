@@ -2804,6 +2804,14 @@ public class KeyboardService extends InputMethodService {
         }
     }
 
+    /** Pendant un envoi a la main le clavier reste ferme; la saisie passe quand meme par la connexion. */
+    @Override
+    public boolean onShowInputRequested(int flags, boolean configChange) {
+        ScanService s = ScanService.instance;
+        if (s != null && s.holdKeyboard()) return false;
+        return super.onShowInputRequested(flags, configChange);
+    }
+
     @Override
     public boolean onEvaluateInputViewShown() {
         super.onEvaluateInputViewShown();

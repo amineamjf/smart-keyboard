@@ -144,6 +144,14 @@ final class AutoPlan {
         return false;
     }
 
+    /**
+     * A la main: clavier retenu pendant l'envoi (entre le 1er "J'ai fini" et la fin). Jamais plus de 15 s sans
+     * progres, ni apres un echec de saisie: il revient alors comme avant.
+     */
+    static boolean holdKeyboard(boolean sending, boolean batch, boolean typingFailed, long sinceStepMs) {
+        return sending && !batch && !typingFailed && sinceStepMs < 15000;
+    }
+
     // ---------- Automatique groupee: ne pas sortir de l'application, reessayer les echecs ----------
 
     /** 2e "retour" d'une recherche. En groupe: seulement si l'ecran du compteur est toujours la apres 2,5 s. */

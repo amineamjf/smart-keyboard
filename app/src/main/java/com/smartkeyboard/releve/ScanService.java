@@ -76,6 +76,10 @@ public class ScanService extends AccessibilityService {
         live = false;
         ensureLoaded(this);
         try {
+            registerReceiver(screenOff, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
+        } catch (Throwable ignored) {
+        }
+        try {
             FloatCards.reset();
             FloatCards.refresh();
         } catch (Throwable ignored) {
@@ -110,6 +114,10 @@ public class ScanService extends AccessibilityService {
         } catch (Throwable ignored) {
         }
         instance = null;
+        try {
+            unregisterReceiver(screenOff);
+        } catch (Throwable ignored) {
+        }
         return super.onUnbind(intent);
     }
 
@@ -1248,6 +1256,26 @@ public class ScanService extends AccessibilityService {
     // ---------- Envoi du releve ----------
 
     /** Vrai si une automatisation ou une action (anomalie, photo) est en cours. */
+    private boolean typingFailed = false;
+
+    /** Le clavier ne doit pas s'ouvrir: envoi a la main en cours (l'index est quand meme saisi). */
+    public boolean holdKeyboard() {
+        return AutoPlan.holdKeyboard(busy && photoPhase == 0 && camPhase == 0, autoRunning && !aSingle,
+                typingFailed, SystemClock.uptimeMillis() - subPhaseT);
+    }
+
+    /** Bouton marche/arret: l'ecran s'eteint, l'automatisation en cours s'arrete. */
+    private final android.content.BroadcastReceiver screenOff = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context c, android.content.Intent i) {
+            if (busy || autoRunning || photoPhase != 0 || camPhase != 0 || gotoKey != null) {
+                log("ecran eteint: arret");
+                kbBack = false;
+                stopAll();
+            }
+        }
+    };
+
     public boolean isBusyNow() {
         return busy || autoRunning;
     }
@@ -1391,6 +1419,7 @@ public class ScanService extends AccessibilityService {
             if (KeyboardService.instance != null) KeyboardService.instance.showNow();
             busy = true;
             subResends = 0;
+            typingFailed = false;
             subPhase = 3;
             subPhaseT = SystemClock.uptimeMillis();
             subRetried = false;
@@ -1440,6 +1469,7 @@ public class ScanService extends AccessibilityService {
         subPhaseT = SystemClock.uptimeMillis();
         subTaps = 1;
         subResends = 0;
+        typingFailed = false;
         msgSeenT = 0;
         subTapT = subPhaseT;
         if (later) {
@@ -1610,7 +1640,7 @@ public class ScanService extends AccessibilityService {
             } else if (subPhase == 3) {
                 KeyboardService k = KeyboardService.instance;
                 if (field != null && isEmptyField(field) && k != null
-                        && AutoPlan.readyToType(autoRunning && !aSingle, field.isFocused(), keyboardShown(),
+                        && AutoPlan.readyToType(autoRunning && !aSingle, field.isFocused(), keyboardShown() || holdKeyboard(),
                                 now - subPhaseT, d(250))
                         && k.typeText(subValue)) {
                     log("saisie de " + subValue);
@@ -1789,6 +1819,7 @@ public class ScanService extends AccessibilityService {
             wait = 300;
         }
         subResends++;
+        if (msg.startsWith("STOP: champ=") || msg.startsWith("STOP: clavier")) typingFailed = true;
         subOkTries = 0;
         subOkT = 0;
         msgSeenT = 0;
