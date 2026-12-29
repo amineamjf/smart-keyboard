@@ -1699,6 +1699,24 @@ public final class Meters {
         return soft.size() == 1 ? soft.get(0) : null;
     }
 
+    /**
+     * Compteur remplace sur le terrain: l'application d'origine garde le contrat et l'adresse, seul le numero change.
+     * Ligne dont le contrat est identique (chiffres), a condition qu'il n'y en ait qu'une seule. Sinon null.
+     */
+    public static Row findByContract(String contract) {
+        String ct = digitsOnly(contract);
+        if (ct.length() < 4) return null;
+        Row hit = null;
+        for (Row r : ROWS) {
+            if (r.extra || r.status == UNLISTED) continue;
+            if (digitsOnly(contractOf(r)).equals(ct)) {
+                if (hit != null) return null;
+                hit = r;
+            }
+        }
+        return hit;
+    }
+
     public static String contractOf(Row r) {
         if (!r.contrat.isEmpty()) return r.contrat;
         return colValue(r, "CONTRAT*", "N CONTRAT*", "POLICE*", "ABONNEMENT*");
