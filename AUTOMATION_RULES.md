@@ -24,6 +24,8 @@ seul l'utilisateur peut confirmer qu'elle etait saine sur le terrain.
    aucune passe automatique ne l envoie. Photo: a la main, memes reprises qu en groupe; sans validation, pas d envoi.
    (Demande de l utilisateur, 29/12) Saisie a la main: un echec d envoi relance la saisie du meme index sur le
    meme compteur (5 reprises), y compris quand le message revient. Jamais si le compteur a change. En groupe: inchange.
+   (Demande de l utilisateur, 29/12) Sens des glissades fixe: suivant = de droite a gauche. Jamais d inversion
+   automatique.
 4. Toute correction d'un bug commence par un test qui le reproduit.
 5. On ne modifie pas l'attente d'un test existant et on ne supprime pas de test sans l'accord ecrit de l'utilisateur.
 6. Une branche = un seul changement. Pas de fusion ni de version finale sans tests verts ET essai sur telephone.

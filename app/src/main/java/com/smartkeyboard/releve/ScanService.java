@@ -4196,17 +4196,6 @@ public class ScanService extends AccessibilityService {
     private String aLastOpts = "";
     private final java.util.HashSet<String> aBefore = new java.util.HashSet<>();
     // -1: suivant = glisser de la queue de la fleche (droite) vers sa tete (gauche), comme dans l app; +1: inverse (appris auto)
-    private static int swipeSign = -1;
-
-    private void flipSwipeDir() {
-        swipeSign = -swipeSign;
-        try {
-            getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("swDir2", swipeSign).apply();
-        } catch (Exception e) {
-            // ignore
-        }
-        log("Sens du swipe inverse: " + (swipeSign > 0 ? "gauche->droite" : "droite->gauche") + " pour 'suivant'");
-    }
     private int aSent = 0;
     private int aSkipped = 0;
     private int aEarly = 0, aLate = 0;
@@ -4242,8 +4231,13 @@ public class ScanService extends AccessibilityService {
             for (String t : sp.getString("tournees", "").split("\u0001")) {
                 if (!t.isEmpty()) Meters.ACTIVE_T.add(t);
             }
-            swipeSign = sp.getInt("swDir2", -1) < 0 ? -1 : 1;
             lastSentKey = sp.getString("lastSent", "");
+            // ancienne version restee en sens inverse: l'ordre appris alors est a l'envers. Mis de cote, pas efface.
+            if (sp.getInt("swDir2", -1) > 0) {
+                new java.io.File(c.getFilesDir(), "order.tsv")
+                        .renameTo(new java.io.File(c.getFilesDir(), "order_inverse.tsv"));
+                sp.edit().remove("swDir2").apply();
+            }
             loadOrder(new java.io.File(c.getFilesDir(), "order.tsv"));
             Meters.loadClosed(new java.io.File(c.getFilesDir(), "closed.tsv"));
             maxJump = sp.getLong("maxJump3", 0);
@@ -5310,13 +5304,12 @@ public class ScanService extends AccessibilityService {
                         aGo(A_READ, d(450));
                         return;
                     }
-                    // Deja traite: on est alle dans le mauvais sens (ou on a boucle)
+                    // Deja traite: on avance encore (ou on a boucle)
                     if (aRecover >= 2) {
-                        log("sens du swipe incertain (" + id + ")");
+                        log("toujours des compteurs deja traites (" + id + ")");
                         hop();
                         return;
                     }
-                    if (aRecover == 0) flipSwipeDir();
                     aRecover++;
                     aPrevId = id;
                     swipe(true);
@@ -5332,8 +5325,7 @@ public class ScanService extends AccessibilityService {
         if (now - aT > 2500) {
             if (aSwipeTries < 1) {
                 aSwipeTries++;
-                // Rien n'a bouge: on essaie l'autre sens
-                flipSwipeDir();
+                // Rien n'a bouge: on refait la meme glissade (jamais en sens inverse)
                 swipe(true);
                 aT = now;
             } else {
@@ -5918,7 +5910,7 @@ public class ScanService extends AccessibilityService {
         return false;
     }
 
-    /** Glisse horizontalement sur la banniere du compteur (suivant = de gauche a droite). */
+    /** Glisse horizontalement sur la banniere du compteur (suivant = de droite a gauche). */
     private boolean swipe(boolean next) {
         return swipe(next, 300);
     }
@@ -5935,7 +5927,7 @@ public class ScanService extends AccessibilityService {
                 if (r.height() > 0) y = r.centerY();
             }
         }
-        boolean ltr = (next == (swipeSign > 0));
+        boolean ltr = SwipePlan.leftToRight(next);
         float x1 = d.widthPixels * (ltr ? 0.2f : 0.8f);
         float x2 = d.widthPixels * (ltr ? 0.8f : 0.2f);
         Path p = new Path();

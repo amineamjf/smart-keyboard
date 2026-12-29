@@ -10,6 +10,14 @@ final class SwipePlan {
     /** Au plus OPEN compteurs non envoyes entre les deux, et jamais plus de MAX glissades. */
     static final int OPEN = 10, MAX = 16;
 
+    /**
+     * Sens du geste, fixe: compteur suivant = de droite a gauche, precedent = de gauche a droite.
+     * Il n'est jamais inverse tout seul (une glissade lente ne change pas le sens de l'application).
+     */
+    static boolean leftToRight(boolean next) {
+        return !next;
+    }
+
     /** Chemin reellement appris (> 0 en avant, < 0 en arriere), 0 si inconnu. */
     static int learned(Map<String, String> next, String cur, String key) {
         if (cur.isEmpty() || cur.equals(key)) return 0;
