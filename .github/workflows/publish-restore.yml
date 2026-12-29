@@ -58,7 +58,7 @@ jobs:
           api-level: 33
           arch: x86_64
           target: google_apis
-          script: sh ci/update-test.sh
+          script: sh ci/run-test.sh
       - name: Publish
         run: |
           set -euo pipefail
