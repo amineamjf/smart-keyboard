@@ -55,7 +55,7 @@ jobs:
       - name: Update test on emulator (658 then restored, no uninstall)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: 30
           arch: x86_64
           target: google_apis
           script: sh ci/run-test.sh
