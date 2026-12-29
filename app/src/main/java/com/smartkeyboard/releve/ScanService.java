@@ -4794,8 +4794,16 @@ public class ScanService extends AccessibilityService {
         if (id.equals(missId) && nowT - missT < 900000 && missTableSize == Meters.ROWS.size()) {
             return missRow;
         }
-        Meters.Row r2 = Meters.findByName(screenValue(root, "NOM"), screenValue(root, "ADRESSE"));
+        // Compteur remplace sur le terrain: meme contrat (et meme adresse), seul le numero a change.
+        Meters.Row r2 = Meters.findByContract(screenValue(root, "CONTRAT"));
         if (r2 != null) {
+            nameGuess.add(id);   // meme garde que pour le nom: en groupe l'index n'est pas envoye sans confirmation
+            r2.warn = "compteur remplace (meme contrat): tableau " + r2.compteur + " / ecran " + id;
+            try { Meters.addAlias(Meters.key(id), r2); } catch (Exception ignored) { }
+            log("retrouve par contrat: " + id + " -> " + r2.compteur);
+        }
+        if (r2 == null) r2 = Meters.findByName(screenValue(root, "NOM"), screenValue(root, "ADRESSE"));
+        if (r2 != null && !nameGuess.contains(id)) {
             nameGuess.add(id);
             r2.warn = "compteur different: tableau " + r2.compteur + " / ecran " + id;
             try { Meters.addAlias(Meters.key(id), r2); } catch (Exception ignored) { }
