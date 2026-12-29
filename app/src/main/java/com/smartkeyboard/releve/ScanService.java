@@ -1296,7 +1296,7 @@ public class ScanService extends AccessibilityService {
     void userStop(String how) {
         log("arret par l'utilisateur: " + how);
         // envoi a la main interrompu: la valeur reste dans le tableau mais n'est pas envoyee sans confirmation
-        if (busy && !(autoRunning && !aSingle) && subKey != null && !subKey.isEmpty()) {
+        if (busy && !closureFlow && !(autoRunning && !aSingle) && subKey != null && !subKey.isEmpty()) {
             Meters.Row r = Meters.find(subKey);
             if (r != null && !r.extra && r.status != Meters.SENT) {
                 r.note = AutoRules.keepMaybeSent(r, "saisi: " + r.newIdx + " (a confirmer)");
