@@ -464,7 +464,7 @@ public class KeyboardService extends InputMethodService {
         stTop.addView(stCount, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         stTop.setOnClickListener(v -> {
             if (!dAlert.isEmpty()) gotoAlertMeter();
-            else showConso(stripRow(), dNew, null);
+            // l'analyse de consommation s'ouvre depuis le tableau seulement (demande de l'utilisateur)
         });
         stTop.setVisibility(View.GONE);
         LinearLayout.LayoutParams tpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_TOP_DP));
@@ -1410,8 +1410,7 @@ public class KeyboardService extends InputMethodService {
             return;
         }
         if (dAlertNum.isEmpty()) {
-            showConso(stripRow(), dNew, null);   // toucher le numero = analyse de ce compteur
-            return;
+            return;   // l'analyse de consommation s'ouvre depuis le tableau seulement
         }
         if (ScanService.instance == null) {
             Toast.makeText(this, "Service d'accessibilite desactive", Toast.LENGTH_SHORT).show();
