@@ -1384,6 +1384,7 @@ public class ScanService extends AccessibilityService {
         if (wasAfterPhoto && live && isEmptyField(field)) {
             subValue = value;
             subMeter = meterLabel(root);
+            confirmSend(value);
             t0 = SystemClock.uptimeMillis();
             stopFlag = false;
             boolean tf = tapNode(field);
@@ -1424,6 +1425,7 @@ public class ScanService extends AccessibilityService {
         if (!live) {
             return fail("SIMULATION ok: valeur " + value + ", " + subMeter);
         }
+        confirmSend(value);
         stopFlag = false;
         kbHides = 0;
         final boolean later = hideKbForButton();   // le toucher part apres la fermeture du clavier
@@ -1737,12 +1739,23 @@ public class ScanService extends AccessibilityService {
             }
             r.newIdx = value;
             if (!r.extra && r.status != Meters.UNLISTED) setLastEntered(r);
-            // OK touche: la valeur est voulue par l'utilisateur
-            if (r.note.isEmpty() || r.note.endsWith(" (a confirmer)")) r.note = "saisi: " + value + " (envoi en cours)";
+            // tant que l'envoi n'est pas lance (champ different, simulation), la valeur reste "a confirmer"
+            if (r.status != Meters.SENT && !AutoRules.maybeSent(r)
+                    && (r.note.isEmpty() || r.note.startsWith("saisi: ") || r.note.startsWith("index "))) {
+                r.note = "saisi: " + value + " (a confirmer)";
+            }
             saveTable(this);
         } catch (Exception e) {
             log("preRecord: " + e.getMessage());
         }
+    }
+
+    /** L'envoi part vraiment: la valeur est voulue par l'utilisateur. */
+    private void confirmSend(String value) {
+        Meters.Row r = subRowRef != null ? subRowRef : Meters.find(subKey);
+        if (r == null || r.note == null || !r.note.startsWith("saisi: " + value + " (a confirmer)")) return;
+        r.note = "saisi: " + value + " (envoi en cours)" + r.note.substring(("saisi: " + value + " (a confirmer)").length());
+        saveTable(this);
     }
 
     private void finish(String msg) {
@@ -1751,6 +1764,7 @@ public class ScanService extends AccessibilityService {
                 Meters.Row r = Meters.find(subKey);
                 if (r != null && !r.extra && r.status != Meters.SENT) {
                     String n = AutoRules.keepMaybeSent(r, "index " + r.newIdx + " non confirme: " + msg);
+                    if (nameGuess.contains(subKey)) n = n + " | " + AutoRules.OTHER_SCREEN + " (" + subKey + ")";
                     r.status = Meters.ERROR;
                     r.note = n;
                     saveTable(this);
@@ -3341,6 +3355,7 @@ public class ScanService extends AccessibilityService {
         photoLabel = subMeter;
         photoT = SystemClock.uptimeMillis();
         photoStart = photoT;
+        photoConfirmed = false;
         log("PHOTO: OK touche, ouverture de l'appareil photo");
         handler.postDelayed(photoStep, 500);
     }
@@ -3359,7 +3374,7 @@ public class ScanService extends AccessibilityService {
             boolean inApp = APP.equals(pkg);
             // on recommence les touchers tant que la photo n'est pas prise (a la main: 60 s au plus)
             boolean single = !(autoRunning && !aSingle);
-            if (single && !closureFlow && now - photoStart > 60000) {
+            if (single && now - photoStart > 60000) {
                 photoPhase = 0;
                 finish("STOP: photo non validee apres 60 s, rien n'est envoye");
                 return;
@@ -3457,6 +3472,7 @@ public class ScanService extends AccessibilityService {
                         }
                         photoSnap = 0;
                         boolean ok = tapNode(cf);
+                        photoConfirmed = true;
                         log("PHOTO: indicateur de validation trouve, touche (" + ok + ")");
                         photoPhase = 5;
                         photoT = now;
@@ -3477,6 +3493,7 @@ public class ScanService extends AccessibilityService {
                     }
                     if (now - photoT > 7000) {
                         boolean ok = tap(0.793f, 0.862f);
+                        photoConfirmed = true;
                         log("PHOTO: toujours rien apres 7 s, toucher de secours (" + ok + ")");
                         photoPhase = 5;
                         photoT = now;
@@ -3501,6 +3518,12 @@ public class ScanService extends AccessibilityService {
                         }
                     }
                     handler.postDelayed(photoStep, 500);
+                    return;
+                }
+                // a la main: appareil ferme sans validation = pas de photo (en groupe: inchange)
+                if (inApp && single && !photoConfirmed) {
+                    photoPhase = 0;
+                    finish("STOP: photo non validee, rien n'est envoye");
                     return;
                 }
                 if (closureFlow) {
@@ -3552,6 +3575,7 @@ public class ScanService extends AccessibilityService {
     private boolean photoDumped = false;
     private String photoLabel = "";
     private long photoStart = 0;
+    private boolean photoConfirmed = false;
     private long photoBackT = 0;
 
     // ---------- Copie de la photo avec bandeau (preuve) ----------
@@ -4703,6 +4727,7 @@ public class ScanService extends AccessibilityService {
     private void aMark(int status, String note) {
         if (aRow != null) {
             String n = status == Meters.SENT ? note : AutoRules.keepMaybeSent(aRow, note);
+            if (aSingle && status != Meters.SENT && nameGuess.contains(aId)) n = n + " | " + AutoRules.OTHER_SCREEN;
             aRow.status = status;
             aRow.note = (aRow.warn.isEmpty() ? "" : "\u26A0 " + aRow.warn + " | ") + n;
         }
@@ -5154,8 +5179,7 @@ public class ScanService extends AccessibilityService {
         boolean guess = nameGuess.contains(id) && !Meters.key(r.compteur).equals(Meters.key(id));
         AutoRules.Decision ex = AutoRules.nameOnly(r, id, guess, aSingle);
         if (ex != null) {
-            aTried.remove(r);   // la ligne reste a faire sur son propre compteur
-            saveTable(this);
+            saveTable(this);   // la ligne reste "a faire"; deja essayee dans cette passe: pas de boucle
         } else {
             ex = AutoRules.excluded(r, Meters.isActive(r), aForce, aSingle);
         }
@@ -5625,7 +5649,9 @@ public class ScanService extends AccessibilityService {
         photoTaps = 0;
         photoSnap = 0;
         camShots = 0;
+        photoConfirmed = false;
         photoT = SystemClock.uptimeMillis();
+        photoStart = photoT;
         log("PHOTO (cloture): ouverture de l'appareil photo");
         handler.postDelayed(photoStep, 400);
     }
@@ -6572,7 +6598,7 @@ public class ScanService extends AccessibilityService {
                 r.newIdx = txt;
                 r.readAt = "";   // valeur modifiee: nouvelle heure de releve
                 if (!r.extra && r.status != Meters.UNLISTED) setLastEntered(r);
-                if (r.status != Meters.SENT) r.note = "saisi: " + txt + " (a confirmer)";
+                if (r.status != Meters.SENT) r.note = AutoRules.keepMaybeSent(r, "saisi: " + txt + " (a confirmer)");
                 saveTable(ScanService.this);
                 log("SAISIE notee: " + id + " = " + txt);
             } catch (Throwable ignored) {

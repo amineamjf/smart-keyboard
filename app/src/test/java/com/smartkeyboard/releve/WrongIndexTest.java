@@ -59,4 +59,19 @@ public class WrongIndexTest {
         assertEquals("12", r.newIdx);
         assertTrue(AutoPlan.needsWork(r, true, false));
     }
+
+    @Test
+    public void aValueFromAnotherNumbersScreenIsHeld() {
+        Meters.Row r = row("12", "index 12 non confirme: STOP | " + AutoRules.OTHER_SCREEN + " (B7)");
+        r.status = Meters.ERROR;
+        assertFalse(AutoPlan.needsWork(r, true, false));
+        assertNotNull(AutoRules.excluded(r, true, false, false));
+    }
+
+    @Test
+    public void theMaybeSentTraceSurvivesRetyping() {
+        Meters.Row r = row("12", "x | " + AutoRules.MAYBE_SENT);
+        r.note = AutoRules.keepMaybeSent(r, "saisi: 13 (a confirmer)");
+        assertTrue(AutoRules.maybeSent(r));
+    }
 }

@@ -77,9 +77,16 @@ final class AutoRules {
                 && r.note.contains("saisi: " + r.newIdx + " (a confirmer)");
     }
 
+    /** Envoi manuel rate depuis l'ecran d'un autre numero (rapproche par le nom): l'index n'est peut-etre pas le sien. */
+    static final String OTHER_SCREEN = "index saisi sur l'ecran d'un autre numero";
+
+    static boolean otherScreen(Meters.Row r) {
+        return r != null && r.status != Meters.SENT && r.note != null && r.note.contains(OTHER_SCREEN);
+    }
+
     /** Ligne que seule une decision de l'utilisateur peut debloquer. */
     static boolean held(Meters.Row r) {
-        return maybeSent(r) || unconfirmed(r);
+        return maybeSent(r) || unconfirmed(r) || otherScreen(r);
     }
 
     /** Ecran rapproche d'une ligne par le seul nom: l'index de cette ligne n'est pas envoye; trace dans la note. */
@@ -99,6 +106,7 @@ final class AutoRules {
     static Decision excluded(Meters.Row r, boolean active, boolean force, boolean single) {
         if (!single && maybeSent(r)) return skip("cloture peut-etre envoyee: a verifier a la main, saute");
         if (!single && unconfirmed(r)) return skip("index " + r.newIdx + " jamais valide: a confirmer, saute");
+        if (!single && otherScreen(r)) return skip(OTHER_SCREEN + ": a confirmer, saute");
         return excluded(r, active, force);
     }
 
