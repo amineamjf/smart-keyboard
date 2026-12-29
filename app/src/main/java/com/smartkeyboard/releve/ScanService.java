@@ -75,6 +75,9 @@ public class ScanService extends AccessibilityService {
         instance = this;
         live = false;
         ensureLoaded(this);
+        stopButton = new StopButton(this);
+        handler.removeCallbacks(stopWatch);
+        handler.post(stopWatch);
         try {
             registerReceiver(screenOff, new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF));
         } catch (Throwable ignored) {
@@ -114,6 +117,8 @@ public class ScanService extends AccessibilityService {
         } catch (Throwable ignored) {
         }
         instance = null;
+        handler.removeCallbacks(stopWatch);
+        if (stopButton != null) stopButton.show(false);
         try {
             unregisterReceiver(screenOff);
         } catch (Throwable ignored) {
@@ -1269,12 +1274,40 @@ public class ScanService extends AccessibilityService {
         @Override
         public void onReceive(android.content.Context c, android.content.Intent i) {
             if (busy || autoRunning || photoPhase != 0 || camPhase != 0 || gotoKey != null) {
-                log("ecran eteint: arret");
-                kbBack = false;
-                stopAll();
+                userStop("ecran eteint");
             }
         }
     };
+
+    private StopButton stopButton;
+
+    /** Affiche le bouton STOP tant qu'une automatisation tourne. */
+    private final Runnable stopWatch = new Runnable() {
+        @Override
+        public void run() {
+            if (stopButton != null) {
+                stopButton.show(busy || autoRunning || photoPhase != 0 || camPhase != 0 || gotoKey != null);
+            }
+            handler.postDelayed(this, 300);
+        }
+    };
+
+    /** Arret demande par l'utilisateur: tout s'arrete et le clavier reprend son comportement habituel. */
+    void userStop(String how) {
+        log("arret par l'utilisateur: " + how);
+        // envoi a la main interrompu: la valeur reste dans le tableau mais n'est pas envoyee sans confirmation
+        if (busy && !(autoRunning && !aSingle) && subKey != null && !subKey.isEmpty()) {
+            Meters.Row r = Meters.find(subKey);
+            if (r != null && !r.extra && r.status != Meters.SENT) {
+                r.note = AutoRules.keepMaybeSent(r, "saisi: " + r.newIdx + " (a confirmer)");
+                saveTable(this);
+            }
+        }
+        kbBack = false;
+        stopAll();
+        if (stopButton != null) stopButton.show(false);
+        handler.postDelayed(refocus, 600);
+    }
 
     public boolean isBusyNow() {
         return busy || autoRunning;
@@ -6252,7 +6285,13 @@ public class ScanService extends AccessibilityService {
         p.moveTo(x, y);
         GestureDescription.StrokeDescription st =
                 new GestureDescription.StrokeDescription(p, 0, 80);
-        GestureDescription g = new GestureDescription.Builder().addStroke(st).build();
+        final GestureDescription g = new GestureDescription.Builder().addStroke(st).build();
+        if (stopButton != null && stopButton.makeWay(x, y)) {   // le temps que le bouton STOP s'ecarte
+            handler.postDelayed(() -> {
+                if (!stopFlag) dispatchGesture(g, null, null);
+            }, 120);
+            return true;
+        }
         return dispatchGesture(g, null, null);
     }
 

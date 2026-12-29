@@ -85,7 +85,7 @@ jobs:
           gh release upload apk-latest releve-clavier.apk --clobber
 
       - name: Check signature and versionCode (no publication)
-        if: github.ref_name == 'fix/jaifini2-restants' || github.ref_name == 'fix/saisie-rapide' || github.ref_name == 'fix/urgence-index-photo' || github.ref_name == 'fix/ok-et-reessai' || github.ref_name == 'fix/sens-glissade' || github.ref_name == 'fix/clavier-cache'
+        if: github.ref_name == 'fix/jaifini2-restants' || github.ref_name == 'fix/saisie-rapide' || github.ref_name == 'fix/urgence-index-photo' || github.ref_name == 'fix/ok-et-reessai' || github.ref_name == 'fix/sens-glissade' || github.ref_name == 'fix/clavier-cache' || github.ref_name == 'fix/bouton-stop'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

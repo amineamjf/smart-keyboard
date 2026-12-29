@@ -152,6 +152,11 @@ final class AutoPlan {
         return sending && !batch && !typingFailed && sinceStepMs < 15000;
     }
 
+    /** Deux touchers sur STOP a moins de 600 ms l'un de l'autre. */
+    static boolean doubleTap(long previous, long now) {
+        return previous > 0 && now - previous <= 600;
+    }
+
     // ---------- Automatique groupee: ne pas sortir de l'application, reessayer les echecs ----------
 
     /** 2e "retour" d'une recherche. En groupe: seulement si l'ecran du compteur est toujours la apres 2,5 s. */

@@ -28,6 +28,8 @@ seul l'utilisateur peut confirmer qu'elle etait saine sur le terrain.
    automatique.
    (Demande de l utilisateur, 29/12) A la main: clavier retenu pendant l envoi (`holdKeyboard`). Ecran eteint
    (bouton marche/arret) = arret de l automatisation.
+   (Demande de l utilisateur, 29/12) Bouton STOP flottant (2 touchers) visible seulement pendant l automatisation.
+   Envoi a la main interrompu par l utilisateur: valeur gardee "(a confirmer)".
 4. Toute correction d'un bug commence par un test qui le reproduit.
 5. On ne modifie pas l'attente d'un test existant et on ne supprime pas de test sans l'accord ecrit de l'utilisateur.
 6. Une branche = un seul changement. Pas de fusion ni de version finale sans tests verts ET essai sur telephone.
