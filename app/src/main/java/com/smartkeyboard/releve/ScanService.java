@@ -5148,20 +5148,17 @@ public class ScanService extends AccessibilityService {
             aSwipe();
             return;
         }
-        if (!aSingle && nameGuess.contains(id) && !Meters.key(r.compteur).equals(Meters.key(id))) {
-            String why = "non envoye: ecran " + id + " rapproche par le nom seulement, a confirmer";
-            if (!r.note.contains(why)) r.note = why + (r.note.isEmpty() ? "" : " | " + r.note);
-            saveTable(this);
-            log("[" + id + "] " + why + " (ligne " + r.compteur + ")");
-            aRow = r;
-            aTried.remove(r);   // la ligne reste a faire sur son propre compteur
-            aSwipe();
-            return;
-        }
         aRow = r;
         aReadAt = r.readAt;
         // Toutes les regles de saut / arret / traitement sont dans AutoRules (voir AUTOMATION_RULES.md).
-        AutoRules.Decision ex = AutoRules.excluded(r, Meters.isActive(r), aForce, aSingle);
+        boolean guess = nameGuess.contains(id) && !Meters.key(r.compteur).equals(Meters.key(id));
+        AutoRules.Decision ex = AutoRules.nameOnly(r, id, guess, aSingle);
+        if (ex != null) {
+            aTried.remove(r);   // la ligne reste a faire sur son propre compteur
+            saveTable(this);
+        } else {
+            ex = AutoRules.excluded(r, Meters.isActive(r), aForce, aSingle);
+        }
         if (ex != null) {
             log("[" + id + "] " + ex.why);
             aSwipe();

@@ -48,4 +48,15 @@ public class WrongIndexTest {
         assertFalse(AutoRules.unconfirmed(row("12", "")));
         assertTrue(AutoPlan.needsWork(row("12", "index 12 non confirme: STOP"), true, false));
     }
+
+    @Test
+    public void aRowMatchedByNameOnlyIsNotSentAndKeepsItsData() {
+        Meters.Row r = row("12", "");
+        assertNull(AutoRules.nameOnly(r, "B7", false, false));
+        assertNull(AutoRules.nameOnly(r, "B7", true, true));
+        assertNotNull(AutoRules.nameOnly(r, "B7", true, false));
+        assertTrue(r.note.contains("B7"));
+        assertEquals("12", r.newIdx);
+        assertTrue(AutoPlan.needsWork(r, true, false));
+    }
 }

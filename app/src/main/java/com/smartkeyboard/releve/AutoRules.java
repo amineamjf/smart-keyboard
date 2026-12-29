@@ -82,6 +82,14 @@ final class AutoRules {
         return maybeSent(r) || unconfirmed(r);
     }
 
+    /** Ecran rapproche d'une ligne par le seul nom: l'index de cette ligne n'est pas envoye; trace dans la note. */
+    static Decision nameOnly(Meters.Row r, String screenId, boolean guessed, boolean single) {
+        if (single || !guessed) return null;
+        String why = "non envoye: ecran " + screenId + " rapproche par le nom seulement, a confirmer";
+        if (!r.note.contains(why)) r.note = why + (r.note.isEmpty() ? "" : " | " + r.note);
+        return skip(why);
+    }
+
     /** Une nouvelle note ne doit pas effacer cette trace. */
     static String keepMaybeSent(Meters.Row r, String note) {
         return maybeSent(r) && !note.contains(MAYBE_SENT) ? note + " | " + MAYBE_SENT : note;
