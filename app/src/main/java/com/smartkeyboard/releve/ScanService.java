@@ -4213,6 +4213,8 @@ public class ScanService extends AccessibilityService {
     public static boolean autoRunning = false;
     /** true: un ecart hors limites est saute (a confirmer); false: automatise quand meme. */
     public static boolean skipHigh = true;
+    /** Option, desactivee par defaut: en groupe, s'arreter sur un compteur dont la hausse est anormale pour lui. */
+    public static boolean stopAbnormal = false;
     /** Anomalies (texte normalise) que l'auto doit sauter au lieu de photographier. */
     public static final java.util.Set<String> SKIP_ANOMS =
             java.util.Collections.synchronizedSet(new java.util.TreeSet<String>());
@@ -4307,6 +4309,7 @@ public class ScanService extends AccessibilityService {
             maxJump = sp.getLong("maxJump3", 0);
             maxDrop = sp.getLong("maxDrop", 10);
             ceiling = sp.getLong("ceiling60", 60);
+            stopAbnormal = sp.getBoolean("stopAbn", false);
             Smart.factorX10 = sp.getInt("smartX", 20);
             Smart.minRise = sp.getLong("smartMin8", 8);
             Smart.on = sp.getBoolean("smartOn", true);
@@ -4371,7 +4374,7 @@ public class ScanService extends AccessibilityService {
         c.getSharedPreferences("cfg", android.content.Context.MODE_PRIVATE).edit()
                 .putInt("photoMode", photoMode).putLong("maxJump3", maxJump)
                 .putLong("maxDrop", maxDrop).putLong("ceiling60", ceiling).putInt("smartX", Smart.factorX10)
-                .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh)
+                .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh).putBoolean("stopAbn", stopAbnormal)
                 .putBoolean("earlyOn2", earlyOn).putInt("earlyMin", earlyMin)
                 .putBoolean("smartOn", Smart.on).putInt("smartWin", Smart.win).putInt("smartHist", Smart.minHist)
                 .putString("skipAnoms", skipAnomsString()).apply();
@@ -5327,6 +5330,7 @@ public class ScanService extends AccessibilityService {
         s.ceiling = ceiling;
         s.maxDrop = maxDrop;
         s.skipHigh = skipHigh;
+        s.stopAbnormal = stopAbnormal && !aSingle;   // jamais pour une action sur un seul compteur
         AutoRules.Decision d = AutoRules.decide(r, s, new AutoRules.Range() {
             @Override
             public boolean out(Meters.Row row, long o, long n) {

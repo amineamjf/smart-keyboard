@@ -26,6 +26,8 @@ final class AutoRules {
         Set<String> skipAnoms;    // textes normalises
         long ceiling, maxDrop;
         boolean skipHigh;
+        /** Option (desactivee par defaut): en groupe, s'arreter sur un compteur dont la hausse est anormale pour lui. */
+        boolean stopAbnormal;
     }
 
     /** Seuil "hors limites" (historique du compteur). */
@@ -159,6 +161,13 @@ final class AutoRules {
             long o = Long.parseLong(r.oldIdx);
             long n = Long.parseLong(val);
             long diff = n - o;
+            if (s.stopAbnormal && !s.force && range.out(r, o, n)) {
+                // option facultative: hausse hors du seuil propre a ce compteur (minimum et habituel): on s'arrete sur lui
+                Decision d = mark(Kind.STOP, Meters.SUSPECT, tag + "STOP hausse " + (diff >= 0 ? "+" : "") + diff
+                        + " m3 anormale pour ce compteur (" + range.describe(r) + "), photo a prendre");
+                d.why = "STOP: hausse " + (diff >= 0 ? "+" : "") + diff + " m3 anormale (" + range.describe(r) + ")";
+                return d;
+            }
             if (!s.force && s.ceiling > 0 && diff > s.ceiling) {
                 // plafond fixe par l'utilisateur: rien n'est envoye, le compteur reste "a confirmer"
                 return mark(Kind.SKIP, Meters.SUSPECT,
