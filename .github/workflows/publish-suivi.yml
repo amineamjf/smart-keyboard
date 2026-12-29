@@ -1,7 +1,7 @@
-name: Publish apk-test-suivi-12
+name: Publish apk-test-suivi-13
 on:
   push:
-    branches: [ci/publish-apk-test-suivi-12]
+    branches: [ci/publish-apk-test-suivi-13]
 permissions:
   contents: write
   actions: read
@@ -11,36 +11,36 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SHA: '9d474d0'
-      RUN: '52368460142'
+      SHA: '98a8000'
+      RUN: '52427462874'
     steps:
       - name: Publish the already built and checked APK
         run: |
           set -euo pipefail
-          ! gh release view apk-test-suivi-12 >/dev/null 2>&1
+          ! gh release view apk-test-suivi-13 >/dev/null 2>&1
           info=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '.head_sha+" "+.conclusion')
           full=${info% *}
           case "$full" in $SHA*) ;; *) exit 1;; esac
           test "${info#* }" = success
-          gh api "repos/$GH_REPO/actions/artifacts/18079808069/zip" > a.zip
-          echo "8700fa70d8a1b17b26fce389eef8c32b5925ef733b7319673215a2c71dad74c5  a.zip" | sha256sum -c
+          gh api "repos/$GH_REPO/actions/artifacts/18105862135/zip" > a.zip
+          echo "47de4e769c552b6bdacf8f40b3c9eff562997190cf75fec8d937bfe397d579a4  a.zip" | sha256sum -c
           unzip -q a.zip -d new
           gh release download apk-latest -p releve-clavier.apk -D current
-          cp new/*.apk releve-clavier-test-suivi-12.apk
+          cp new/*.apk releve-clavier-test-suivi-13.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           cert() { "${tools}apksigner" verify --print-certs "$1" | grep -m1 'SHA-256 digest' | awk '{print $NF}'; }
-          new=$(cert releve-clavier-test-suivi-12.apk)
+          new=$(cert releve-clavier-test-suivi-13.apk)
           test -n "$new" && test "$new" = "$(cert current/releve-clavier.apk)"
-          code=$("${tools}aapt" dump badging releve-clavier-test-suivi-12.apk | grep -o "versionCode='[0-9]*'" | grep -o '[0-9]*')
-          test "$code" = 2099000655
-          sum=$(sha256sum releve-clavier-test-suivi-12.apk | cut -d' ' -f1)
+          code=$("${tools}aapt" dump badging releve-clavier-test-suivi-13.apk | grep -o "versionCode='[0-9]*'" | grep -o '[0-9]*')
+          test "$code" = 2099000658
+          sum=$(sha256sum releve-clavier-test-suivi-13.apk | cut -d' ' -f1)
           cat > notes.md <<NOTES
-          Version d essai: saisie plus rapide, deux failles corrigees. Non testee sur telephone.
-          Commit: $full (branche fix/saisie-rapide)
+          Version d essai: securite de l index, photo a la main, saisie plus rapide. Non testee sur telephone.
+          Commit: $full (branche fix/urgence-index-photo)
           versionCode: $code
           Certificat SHA-256: $new (identique a apk-latest)
           Tests et build: reussis (https://github.com/$GH_REPO/actions/runs/$RUN). Emulateur: non execute.
           SHA-256 du fichier: $sum
           Ne pas desinstaller l application. Sauvegarder le tableau avant la mise a jour.
           NOTES
-          gh release create apk-test-suivi-12 releve-clavier-test-suivi-12.apk --prerelease --latest=false --target "$full" --title "APK de test 655" --notes-file notes.md
+          gh release create apk-test-suivi-13 releve-clavier-test-suivi-13.apk --prerelease --latest=false --target "$full" --title "APK de test 658" --notes-file notes.md
