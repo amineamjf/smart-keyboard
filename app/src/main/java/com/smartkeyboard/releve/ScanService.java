@@ -3589,7 +3589,7 @@ public class ScanService extends AccessibilityService {
                         handler.postDelayed(photoStep, 500);
                         return;
                     }
-                    if (cam && AutoPlan.reshoot(true, now - photoT, camShots)) {
+                    if (cam && AutoPlan.reshoot(autoRunning, now - photoT, camShots)) {
                         log("PHOTO: pas de validation, declencheur a retoucher");
                         photoPhase = 3;
                         handler.postDelayed(photoStep, 100);
@@ -4053,7 +4053,7 @@ public class ScanService extends AccessibilityService {
                         handler.postDelayed(this, 500);
                         return;
                     }
-                    if (pkg.toLowerCase().contains("camera") && AutoPlan.reshoot(true, now - camT, camShot)) {
+                    if (pkg.toLowerCase().contains("camera") && AutoPlan.reshoot(autoRunning, now - camT, camShot)) {
                         log("appareil photo: pas de validation, declencheur a retoucher");
                         camPhase = 3;
                         handler.postDelayed(this, 100);
