@@ -2467,6 +2467,13 @@ public class KeyboardService extends InputMethodService {
                 ScanService.saveCfg(this);
                 again.run();
             });
+            pg.card(OptUi.UP, ScanService.stopAbnormal ? OptUi.AMBER : OptUi.GREEN, "Hausse anormale en groupe",
+                    ScanService.stopAbnormal ? "ARR\u00CAT sur le compteur (photo) \u2022 toucher"
+                            : "comme avant (d\u00E9sactiv\u00E9) \u2022 toucher", -1, () -> {
+                ScanService.stopAbnormal = !ScanService.stopAbnormal;
+                ScanService.saveCfg(this);
+                again.run();
+            });
             pg.card(OptUi.CLOCK, ScanService.earlyOn ? OptUi.AMBER : OptUi.GREEN, "Compteur trop t\u00F4t",
                     ScanService.earlyOn ? "SAUT\u00C9 si moins de " + ScanService.earlyMin + " jours \u2022 toucher"
                             : "AUTOMATIS\u00C9 quand m\u00EAme \u2022 toucher", -1, () -> {
