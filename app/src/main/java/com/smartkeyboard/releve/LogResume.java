@@ -94,7 +94,7 @@ final class LogResume {
         Set<String> shared = RemainingRule.sharedContracts(rows);
         for (Meters.Row r : rows) {
             // un envoi "peut-etre parti" n'est plus dans la passe, mais le journal doit pouvoir le confirmer
-            boolean pending = AutoPlan.needsWork(r, true, false) || AutoRules.maybeSent(r);
+            boolean pending = AutoPlan.needsWork(r, true, false) || AutoRules.held(r);
             if (r.status == Meters.SENT || !pending || Meters.isOffApp(r)) continue;
             if (r.note != null && r.note.contains("ANNULEE dans l'application")) continue;
             Meters.Closed c = RemainingRule.closureOf(r, closed, shared);

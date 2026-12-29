@@ -18,7 +18,7 @@ final class AutoPlan {
 
     /** Compteur de la liste de travail: quelque chose a saisir et pas encore envoye. */
     static boolean needsWork(Meters.Row r, boolean active, boolean force) {
-        if (r == null || r.extra || !active || AutoRules.maybeSent(r)) return false;
+        if (r == null || r.extra || !active || AutoRules.held(r)) return false;
         if (r.status == Meters.SENT || r.status == Meters.UNLISTED || r.status == Meters.EXTRA) return false;
         if (force && r.status != Meters.SUSPECT) return false;
         return AutoRules.hasAnomaly(r) || Meters.isInhabiteCode(r.anomaly) || !Meters.indexToSend(r).isEmpty();
@@ -112,6 +112,13 @@ final class AutoPlan {
      */
     static boolean readyToType(boolean batch, boolean focused, boolean keyboardShown, long sinceTapMs, long oldMs) {
         return batch || focused && keyboardShown || sinceTapMs >= oldMs;
+    }
+
+    // ---------- Jamais un index sur un autre compteur ----------
+
+    /** Vrai quand l'ecran montre a coup sur un autre compteur que celui de la saisie (illisible: on ne conclut pas). */
+    static boolean otherMeter(String expected, String shown) {
+        return expected != null && shown != null && !expected.isEmpty() && !shown.isEmpty() && !expected.equals(shown);
     }
 
     // ---------- Automatique groupee: ne pas sortir de l'application, reessayer les echecs ----------

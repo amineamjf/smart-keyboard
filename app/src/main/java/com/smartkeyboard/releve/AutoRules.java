@@ -68,6 +68,20 @@ final class AutoRules {
         return r != null && r.status != Meters.SENT && r.note != null && r.note.contains(MAYBE_SENT);
     }
 
+    /**
+     * Valeur seulement vue dans le champ (jamais validee): elle peut etre incomplete ou effacee ensuite.
+     * Elle reste dans le tableau, mais aucune passe automatique ne l'envoie.
+     */
+    static boolean unconfirmed(Meters.Row r) {
+        return r != null && r.status != Meters.SENT && r.newIdx != null && !r.newIdx.isEmpty() && r.note != null
+                && r.note.contains("saisi: " + r.newIdx + " (a confirmer)");
+    }
+
+    /** Ligne que seule une decision de l'utilisateur peut debloquer. */
+    static boolean held(Meters.Row r) {
+        return maybeSent(r) || unconfirmed(r);
+    }
+
     /** Une nouvelle note ne doit pas effacer cette trace. */
     static String keepMaybeSent(Meters.Row r, String note) {
         return maybeSent(r) && !note.contains(MAYBE_SENT) ? note + " | " + MAYBE_SENT : note;
@@ -76,6 +90,7 @@ final class AutoRules {
     /** single: action demandee sur ce seul compteur, l'utilisateur est devant: on ne bloque pas. */
     static Decision excluded(Meters.Row r, boolean active, boolean force, boolean single) {
         if (!single && maybeSent(r)) return skip("cloture peut-etre envoyee: a verifier a la main, saute");
+        if (!single && unconfirmed(r)) return skip("index " + r.newIdx + " jamais valide: a confirmer, saute");
         return excluded(r, active, force);
     }
 

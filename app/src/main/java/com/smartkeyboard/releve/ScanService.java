@@ -741,6 +741,9 @@ public class ScanService extends AccessibilityService {
 
     /** Bouton DERNIER: 1re touche = va voir le dernier compteur envoye; 2e touche = revient a la saisie. */
     public void toggleLast() {
+        // un retour automatique "Suivi base" en attente ne doit pas quitter la carte que l'on verifie
+        following = false;
+        handler.removeCallbacks(followCheck);
         if (lastView) {
             lastView = false;
             gotoClosed = false;
@@ -1370,6 +1373,10 @@ public class ScanService extends AccessibilityService {
             return fail("envoi: ce n'est pas l'ecran Releve");
         }
         String cur = textOf(field);
+        // retour de l'appareil photo: l'index ne vaut que pour le compteur photographie
+        if (wasAfterPhoto && AutoPlan.otherMeter(photoLabel, meterLabel(root))) {
+            return fail("envoi refuse: autre compteur apres la photo, " + value + " n'est pas saisi");
+        }
         subKey = readMeterId(root);
         subRowRef = lookupRow(root, subKey);
         subMeter = meterLabel(root);
@@ -1435,9 +1442,18 @@ public class ScanService extends AccessibilityService {
                 if (!busy || stopFlag || subPhase != 1) return;
                 AccessibilityNodeInfo now1 = getRootInActiveWindow();
                 AccessibilityNodeInfo b1 = now1 == null ? null : findId(now1, "btn-cloture-success", 0);
+                if (b1 != null && AutoPlan.otherMeter(subMeter, meterLabel(now1))) {
+                    finish("STOP: le compteur a change avant J'ai fini, rien n'est envoye");
+                    return;
+                }
                 if (b1 != null && !tapNode(b1)) clickUp(b1);
                 subTapT = SystemClock.uptimeMillis();
             }, d(350));
+        }
+        KeyboardService kbs = KeyboardService.instance;
+        if (!later && !(autoRunning && !aSingle) && kbs != null && keyboardShown()) {
+            kbs.requestHideSelf(0);   // comme en groupe: le message ne s'ouvre plus derriere le clavier
+            kbBack = true;
         }
         log("ENVOI REEL " + value + ", " + subMeter + ", J'ai fini 1 touche"
                 + (subEqual ? " (egal a l'ancien)" : ""));
@@ -1479,6 +1495,12 @@ public class ScanService extends AccessibilityService {
             AccessibilityNodeInfo field = findId(root, "modelInputIdx", 0);
             AccessibilityNodeInfo dialog = findAlert(root);
             String meter = meterLabel(root);
+            // ressaisie apres un message: seulement sur le compteur pour lequel l'index a ete tape
+            if (subPhase >= 2 && subPhase <= 4 && AutoPlan.otherMeter(subMeter, meter)) {
+                if (field != null && subValue.equals(textOf(field).replace(" ", ""))) clearField(field);
+                finish("STOP: le compteur a change pendant la saisie (" + meter + "), rien n'est envoye");
+                return;
+            }
             AccessibilityNodeInfo photoMsg = findText(root, "Photo obligatoire", 0);
             if (photoMsg != null && autoRunning && photoMode != 0) {
                 AccessibilityNodeInfo okq = findExact(root, "Ok", 0);
@@ -1715,7 +1737,8 @@ public class ScanService extends AccessibilityService {
             }
             r.newIdx = value;
             if (!r.extra && r.status != Meters.UNLISTED) setLastEntered(r);
-            if (r.note.isEmpty()) r.note = "saisi: " + value + " (envoi en cours)";
+            // OK touche: la valeur est voulue par l'utilisateur
+            if (r.note.isEmpty() || r.note.endsWith(" (a confirmer)")) r.note = "saisi: " + value + " (envoi en cours)";
             saveTable(this);
         } catch (Exception e) {
             log("preRecord: " + e.getMessage());
@@ -3315,7 +3338,9 @@ public class ScanService extends AccessibilityService {
         photoTaps = 0;
         photoSnap = 0;
         camShots = 0;
+        photoLabel = subMeter;
         photoT = SystemClock.uptimeMillis();
+        photoStart = photoT;
         log("PHOTO: OK touche, ouverture de l'appareil photo");
         handler.postDelayed(photoStep, 500);
     }
@@ -3332,8 +3357,13 @@ public class ScanService extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             String pkg = root == null ? "" : String.valueOf(root.getPackageName());
             boolean inApp = APP.equals(pkg);
-            // automatique groupee: on recommence les touchers tant que la photo n'est pas prise
-            boolean batch = autoRunning && !aSingle;
+            // on recommence les touchers tant que la photo n'est pas prise (a la main: 60 s au plus)
+            boolean single = !(autoRunning && !aSingle);
+            if (single && !closureFlow && now - photoStart > 60000) {
+                photoPhase = 0;
+                finish("STOP: photo non validee apres 60 s, rien n'est envoye");
+                return;
+            }
             boolean cam = root != null && !inApp && pkg.toLowerCase().contains("camera");
 
             if (photoPhase == 1) {
@@ -3345,7 +3375,7 @@ public class ScanService extends AccessibilityService {
                     handler.postDelayed(photoStep, 300);
                     return;
                 }
-                if (batch && inApp && now - photoT > 1500) {
+                if (inApp && now - photoT > 1500) {
                     AccessibilityNodeInfo okw = findExact(root, "Ok", 0);
                     if (okw != null) tapNode(okw);
                     photoT = now;
@@ -3364,7 +3394,7 @@ public class ScanService extends AccessibilityService {
                     handler.postDelayed(photoStep, PHOTO_DELAY_MS);
                     return;
                 }
-                if (batch && inApp && now - photoT > 2500) {
+                if (inApp && now - photoT > 2500) {
                     if (!closureFlow && findText(root, "Photo obligatoire", 0) != null) {
                         photoPhase = 1;
                         photoT = now;
@@ -3386,7 +3416,7 @@ public class ScanService extends AccessibilityService {
                     return;
                 }
             } else if (photoPhase == 3) {
-                if (batch && inApp) {   // jamais de declencheur hors de l'appareil photo
+                if (inApp) {   // jamais de declencheur hors de l'appareil photo
                     photoPhase = 5;
                     photoT = now;
                     handler.postDelayed(photoStep, 100);
@@ -3433,7 +3463,7 @@ public class ScanService extends AccessibilityService {
                         handler.postDelayed(photoStep, 500);
                         return;
                     }
-                    if (cam && AutoPlan.reshoot(batch, now - photoT, camShots)) {
+                    if (cam && AutoPlan.reshoot(true, now - photoT, camShots)) {
                         log("PHOTO: pas de validation, declencheur a retoucher");
                         photoPhase = 3;
                         handler.postDelayed(photoStep, 100);
@@ -3455,7 +3485,7 @@ public class ScanService extends AccessibilityService {
                     }
                 }
             } else if (photoPhase == 5) {
-                if (batch && cam) {   // l'appareil est encore la: valider, sinon reprendre la photo
+                if (cam) {   // l'appareil est encore la: valider, sinon reprendre la photo
                     if (now - photoT > 1500) {
                         photoT = now;
                         AccessibilityNodeInfo again = findConfirm(root, 0);
@@ -3520,6 +3550,8 @@ public class ScanService extends AccessibilityService {
     };
 
     private boolean photoDumped = false;
+    private String photoLabel = "";
+    private long photoStart = 0;
     private long photoBackT = 0;
 
     // ---------- Copie de la photo avec bandeau (preuve) ----------
@@ -3735,7 +3767,14 @@ public class ScanService extends AccessibilityService {
             AccessibilityNodeInfo fv = findId(root, "modelInputIdx", 0);
             String tv = fv == null ? "" : textOf(fv).replace(" ", "");
             camValue = tv.matches("\\d{1,9}") ? tv : "";
+            camLabel = meterLabel(root);
             camT = SystemClock.uptimeMillis();
+            camStart = camT;
+            camShot = 0;
+            camTries = 0;
+            camBacks = 0;
+            camConfirmed = false;
+            stopFlag = false;
             handler.removeCallbacks(camStep);
             if (findId(root, "modale-cloture", 0) != null) {
                 camPhase = 1;
@@ -3773,6 +3812,16 @@ public class ScanService extends AccessibilityService {
         return null;
     }
 
+    private String camLabel = "";
+    private long camStart = 0;
+    private int camShot = 0, camTries = 0, camBacks = 0;
+    private boolean camConfirmed = false;
+
+    private void camFail(String why) {
+        camEnd(why);
+        toast("Photo non validee : l'index n'est pas envoye");
+    }
+
     private void camEnd(String msg) {
         camPhase = 0;
         log("appareil photo: " + msg);
@@ -3790,6 +3839,10 @@ public class ScanService extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             String pkg = root == null ? "" : String.valueOf(root.getPackageName());
             boolean inApp = APP.equals(pkg);
+            if (camPhase < 6 && now - camStart > 60000) {
+                camFail("abandon apres 60 s");
+                return;
+            }
             if (camPhase == 1) {
                 AccessibilityNodeInfo cam = inApp ? findModalCam(root, false, 0) : null;
                 if (cam != null) {
@@ -3814,11 +3867,27 @@ public class ScanService extends AccessibilityService {
                     handler.postDelayed(this, PHOTO_DELAY_MS);
                     return;
                 }
+                if (inApp && now - camT > 2500 && camTries < 3) {
+                    camTries++;
+                    log("appareil photo: pas ouvert, icone re-touchee");
+                    camPhase = 1;
+                    camT = now;
+                    handler.postDelayed(this, POLL);
+                    return;
+                }
                 if (now - camT > 5000) {
-                    camEnd("l'appareil photo ne s'ouvre pas");
+                    camFail("l'appareil photo ne s'ouvre pas");
                     return;
                 }
             } else if (camPhase == 3) {
+                if (inApp) {   // jamais de declencheur hors de l'appareil photo
+                    camPhase = 4;
+                    camT = now;
+                    handler.postDelayed(this, 100);
+                    return;
+                }
+                camShot++;
+                camConfirmed = false;
                 boolean ok = tap(0.5f, 0.856f);
                 log("appareil photo: declencheur touche (" + ok + ")");
                 camPhase = 4;
@@ -3826,12 +3895,16 @@ public class ScanService extends AccessibilityService {
                 handler.postDelayed(this, 500);
                 return;
             } else if (camPhase == 4) {
-                if (inApp) {
-                    markPhoto(camMeter);
-                    log("appareil photo: photo prise, retour a l'application");
-                    camPhase = 6;
-                    camT = now;
-                    handler.postDelayed(this, 500);
+                if (inApp) {   // ferme sans validation: la photo n'est pas acquise
+                    if (camBacks < 2) {
+                        camBacks++;
+                        log("appareil photo: ferme sans validation, nouvel essai");
+                        camPhase = 1;
+                        camT = now;
+                        handler.postDelayed(this, 500);
+                        return;
+                    }
+                    camFail("photo jamais validee");
                     return;
                 }
                 if (root != null && pkg.length() > 0) {
@@ -3839,22 +3912,32 @@ public class ScanService extends AccessibilityService {
                     if (cf != null) {
                         boolean ok = tapNode(cf);
                         log("appareil photo: validation touchee (" + ok + ")");
+                        camConfirmed = true;
                         camPhase = 5;
                         camT = now;
+                        camTries = 0;
                         handler.postDelayed(this, 500);
+                        return;
+                    }
+                    if (pkg.toLowerCase().contains("camera") && AutoPlan.reshoot(true, now - camT, camShot)) {
+                        log("appareil photo: pas de validation, declencheur a retoucher");
+                        camPhase = 3;
+                        handler.postDelayed(this, 100);
                         return;
                     }
                     if (now - camT > 7000) {
                         boolean ok = tap(0.793f, 0.862f);
                         log("appareil photo: toucher de secours (" + ok + ")");
+                        camConfirmed = true;
                         camPhase = 5;
                         camT = now;
+                        camTries = 0;
                         handler.postDelayed(this, 500);
                         return;
                     }
                 }
             } else if (camPhase == 5) {
-                if (inApp) {
+                if (inApp && camConfirmed) {
                     markPhoto(camMeter);
                     log("appareil photo: photo validee");
                     camPhase = 6;
@@ -3862,9 +3945,19 @@ public class ScanService extends AccessibilityService {
                     handler.postDelayed(this, 500);
                     return;
                 }
-                if (now - camT > 4000) {
-                    camEnd("retour a l'application impossible");
-                    return;
+                if (pkg.toLowerCase().contains("camera") && now - camT > 1500) {
+                    camT = now;
+                    AccessibilityNodeInfo again = findConfirm(root, 0);
+                    if (again != null) {
+                        log("appareil photo: valider re-touche (" + tapNode(again) + ")");
+                    } else if (camTries < 3) {
+                        camTries++;
+                        log("appareil photo: valider re-touche (" + tap(0.793f, 0.862f) + ")");
+                    } else {
+                        camTries = 0;
+                        camPhase = 3;
+                        log("appareil photo: toujours dans l'appareil, nouvelle photo");
+                    }
                 }
             } else if (camPhase == 6) {
                 // photo enregistree: on touche "Cloturer l'intervention" (bouton vert sous l'icone)
@@ -3903,6 +3996,7 @@ public class ScanService extends AccessibilityService {
                     camPhase = 0;
                     holdT = 0;
                     afterPhoto = true;
+                    photoLabel = camLabel;
                     log("appareil photo: retour a la saisie, envoi de " + camValue);
                     if (!submit(camValue)) log("appareil photo: envoi impossible apres la photo");
                     return;
@@ -4542,6 +4636,8 @@ public class ScanService extends AccessibilityService {
 
     /** Ligne du tableau pour l'ecran courant: par numero, sinon par nom/adresse (compteur remplace). */
     private final java.util.HashSet<String> partialAlias = new java.util.HashSet<>();
+    /** Numeros rattaches a une ligne par le seul nom/adresse: l'automatique n'envoie pas sans confirmation. */
+    private final java.util.HashSet<String> nameGuess = new java.util.HashSet<>();
 
     /** Vrai si, en automatique, ce numero n'est connu que par un rapprochement partiel: on ne s'y fie pas. */
     private boolean partialOnly(String id) {
@@ -4572,6 +4668,7 @@ public class ScanService extends AccessibilityService {
         }
         Meters.Row r2 = Meters.findByName(screenValue(root, "NOM"), screenValue(root, "ADRESSE"));
         if (r2 != null) {
+            nameGuess.add(id);
             r2.warn = "compteur different: tableau " + r2.compteur + " / ecran " + id;
             try { Meters.addAlias(Meters.key(id), r2); } catch (Exception ignored) { }
             log("retrouve par nom: " + id + " -> " + r2.compteur);
@@ -5051,6 +5148,16 @@ public class ScanService extends AccessibilityService {
             aSwipe();
             return;
         }
+        if (!aSingle && nameGuess.contains(id) && !Meters.key(r.compteur).equals(Meters.key(id))) {
+            String why = "non envoye: ecran " + id + " rapproche par le nom seulement, a confirmer";
+            if (!r.note.contains(why)) r.note = why + (r.note.isEmpty() ? "" : " | " + r.note);
+            saveTable(this);
+            log("[" + id + "] " + why + " (ligne " + r.compteur + ")");
+            aRow = r;
+            aTried.remove(r);   // la ligne reste a faire sur son propre compteur
+            aSwipe();
+            return;
+        }
         aRow = r;
         aReadAt = r.readAt;
         // Toutes les regles de saut / arret / traitement sont dans AutoRules (voir AUTOMATION_RULES.md).
@@ -5341,6 +5448,14 @@ public class ScanService extends AccessibilityService {
 
     // --- Saisie de l'index (ecran Releve) ---
 
+    /** L'index de aRow ne doit pas etre tape si l'ecran est passe a un autre compteur. */
+    private boolean wrongMeterOnScreen(AccessibilityNodeInfo root) {
+        String shown = readMeterId(root);
+        if (!AutoPlan.otherMeter(aId, shown)) return false;
+        aFail(Meters.ERROR, "STOP: l'ecran montre " + shown + ", l'index de " + aId + " n'est pas saisi");
+        return true;
+    }
+
     private void aEnTap(AccessibilityNodeInfo root, boolean inApp, long now) {
         AccessibilityNodeInfo f = inApp ? findId(root, "modelInputIdx", 0) : null;
         if (f == null) {
@@ -5366,6 +5481,7 @@ public class ScanService extends AccessibilityService {
     private void aEnType(AccessibilityNodeInfo root, boolean inApp, long now) {
         AccessibilityNodeInfo f = inApp ? findId(root, "modelInputIdx", 0) : null;
         KeyboardService k = KeyboardService.instance;
+        if (f != null && wrongMeterOnScreen(root)) return;
         if (f != null && isEmptyField(f) && k != null && k.typeText(aValue)) {
             log("index: saisie de " + aValue);
             aGo(A_EN_GO, d(300));
@@ -5386,6 +5502,7 @@ public class ScanService extends AccessibilityService {
 
     private void aEnGo(AccessibilityNodeInfo root, boolean inApp, long now) {
         AccessibilityNodeInfo f = inApp ? findId(root, "modelInputIdx", 0) : null;
+        if (f != null && wrongMeterOnScreen(root)) return;
         if (f != null && aValue.equals(textOf(f))) {
             aPhase = A_EN_WAIT;
             aWaitSubmit = true;
@@ -6335,7 +6452,7 @@ public class ScanService extends AccessibilityService {
     private final Runnable refocus = new Runnable() {
         @Override
         public void run() {
-            if (busy || autoRunning) return;
+            if (busy || autoRunning || camPhase != 0) return;   // photo en cours: rien ne doit recouvrir la fenetre
             AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root == null || !APP.equals(String.valueOf(root.getPackageName()))) return;
             AccessibilityNodeInfo field = findId(root, "modelInputIdx", 0);
