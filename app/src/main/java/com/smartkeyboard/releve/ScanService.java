@@ -3212,6 +3212,28 @@ public class ScanService extends AccessibilityService {
         return Long.parseLong(a) == Long.parseLong(b);
     }
 
+    /** Option: envoyer sans attendre quand l'index tape est complet et normal pour ce compteur (saisie a la main). */
+    public static boolean instantOk = false;
+
+    /** Appele par le clavier juste apres un chiffre: l'index est-il complet et normal ? Ne fait que lire. */
+    public boolean instantReady(String v) {
+        try {
+            if (!instantOk || !Smart.on || autoRunning || busy || v == null) return false;
+            ensureLoaded(this);
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null || !APP.equals(String.valueOf(root.getPackageName()))) return false;
+            if (findId(root, "searchInput", 0) != null || findId(root, "modelInputIdx", 0) == null) return false;
+            if (findAlert(root) != null || findText(root, "Photo obligatoire", 0) != null) return false;
+            String id = readMeterId(root);
+            Meters.Row r = id.isEmpty() ? null : lookupRow(root, id);
+            if (r == null || !r.oldIdx.matches("\\d{3,9}") || !v.matches("\\d{3,9}") || nameGuess.contains(id)) return false;
+            boolean out = outOfRange(r, Long.parseLong(r.oldIdx), Long.parseLong(v));
+            return AutoPlan.instantOk(true, r.oldIdx, v, out);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
     /** Appele par le clavier: faut-il envoyer tout seul le nombre tape ? */
     public boolean autoOk(String v) {
         try {
@@ -4325,6 +4347,7 @@ public class ScanService extends AccessibilityService {
             ceiling = sp.getLong("ceiling60", 60);
             stopAbnormal = sp.getBoolean("stopAbn", false);
             groupView = Math.max(0, Math.min(2, sp.getInt("groupView", 0)));
+            instantOk = sp.getBoolean("instantOk", false);
             Smart.factorX10 = sp.getInt("smartX", 20);
             Smart.minRise = sp.getLong("smartMin8", 8);
             Smart.on = sp.getBoolean("smartOn", true);
@@ -4389,7 +4412,7 @@ public class ScanService extends AccessibilityService {
         c.getSharedPreferences("cfg", android.content.Context.MODE_PRIVATE).edit()
                 .putInt("photoMode", photoMode).putLong("maxJump3", maxJump)
                 .putLong("maxDrop", maxDrop).putLong("ceiling60", ceiling).putInt("smartX", Smart.factorX10)
-                .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh).putBoolean("stopAbn", stopAbnormal).putInt("groupView", groupView)
+                .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh).putBoolean("stopAbn", stopAbnormal).putInt("groupView", groupView).putBoolean("instantOk", instantOk)
                 .putBoolean("earlyOn2", earlyOn).putInt("earlyMin", earlyMin)
                 .putBoolean("smartOn", Smart.on).putInt("smartWin", Smart.win).putInt("smartHist", Smart.minHist)
                 .putString("skipAnoms", skipAnomsString()).apply();

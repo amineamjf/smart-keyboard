@@ -165,6 +165,18 @@ final class AutoPlan {
         return view == 1 && batch;
     }
 
+    /**
+     * Saisie a la main, option "OK immediat": le nombre tape a autant de chiffres que l'ancien index, il est
+     * plus grand que lui et reste dans la limite du compteur (seuil intelligent): inutile d'attendre un chiffre de plus.
+     * Egal a l'ancien, trop bas ou trop haut: on garde l'attente et les verifications habituelles.
+     */
+    static boolean instantOk(boolean on, String oldIdx, String typed, boolean outOfRange) {
+        if (!on || oldIdx == null || typed == null) return false;
+        if (!oldIdx.matches("\\d{3,9}") || !typed.matches("\\d{3,9}")) return false;
+        if (typed.length() != oldIdx.length() || outOfRange) return false;
+        return Long.parseLong(typed) > Long.parseLong(oldIdx);
+    }
+
     /** Deux touchers sur STOP a moins de 600 ms l'un de l'autre. */
     static boolean doubleTap(long previous, long now) {
         return previous > 0 && now - previous <= 600;

@@ -48,6 +48,18 @@ public class KeyboardService extends InputMethodService {
                 && ScanService.instance.autoOk(buf.toString())) press("OK");
     };
 
+    private final Runnable fastSubmit = () -> {
+        if (buf.length() > 0 && ScanService.instance != null && ScanService.instance.instantReady(buf.toString())) {
+            cancelAuto();
+            if (ScanService.instance.autoOk(buf.toString())) press("OK");
+        }
+    };
+
+    private void cancelAuto() {
+        autoHandler.removeCallbacks(autoSubmit);
+        autoHandler.removeCallbacks(fastSubmit);
+    }
+
     // Affichage automatique du clavier (retour de l'appareil photo, etc.)
     // Bandeau (compteur + ancien index) au-dessus du clavier
     public static boolean stripOn = true;
@@ -1693,7 +1705,7 @@ public class KeyboardService extends InputMethodService {
         if (r == null || ScanService.autoRunning) return;
         try {
             quickOpen = true;   // pas de lecture de l'ecran tant que la carte est ouverte
-            autoHandler.removeCallbacks(autoSubmit);
+            cancelAuto();
             ConsoView cv = new ConsoView(this, r, typed, lightTheme, () -> {
                 if (back != null) {
                     if (back.getParent() instanceof ViewGroup) ((ViewGroup) back.getParent()).removeView(back);
@@ -1735,7 +1747,7 @@ public class KeyboardService extends InputMethodService {
         shownType = false;
         typeKb = null;
         strip = null;
-        autoHandler.removeCallbacks(autoSubmit);
+        cancelAuto();
         buf.setLength(0);
         QuickPanel qp = new QuickPanel(this, quickHost, lightTheme, pre);
         LinearLayout box = new LinearLayout(this);
@@ -1827,7 +1839,7 @@ public class KeyboardService extends InputMethodService {
         validHandler.postDelayed(validTick, 300);
 
         Button anom = makeKey("ANOMALIE", C_AMBER, C_AMBER_SH, 0xFFFFFFFF, 13, () -> {
-            autoHandler.removeCallbacks(autoSubmit);
+            cancelAuto();
             setInputView(buildAnomalyMenu());
         });
         anom.setAutoSizeTextTypeUniformWithConfiguration(8, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -2572,6 +2584,13 @@ public class KeyboardService extends InputMethodService {
                         saveBool("follow", ScanService.followDb);
                         again.run();
                     });
+            pg.card(OptUi.BOLT, ScanService.instantOk ? OptUi.GREEN : OFF, "OK imm\u00E9diat \u00E0 la main",
+                    ScanService.instantOk ? "index complet et normal: envoy\u00E9 tout de suite \u2022 toucher"
+                            : "attente de 0,5 s \u2022 toucher", -1, () -> {
+                ScanService.instantOk = !ScanService.instantOk;
+                ScanService.saveCfg(this);
+                again.run();
+            });
             pg.card(OptUi.EYE, ScanService.groupView != 0 ? OptUi.GREEN : OFF, "Affichage en groupe",
                     ScanService.groupView == 0 ? "comme avant \u2022 toucher"
                             : ScanService.groupView == 1 ? "clavier masqu\u00E9 + cartes flottantes \u2022 toucher"
@@ -2760,7 +2779,7 @@ public class KeyboardService extends InputMethodService {
 
     /** Efface TOUT le champ (meme 20 chiffres ou un tampon desynchronise), dans tous les cas. */
     private void clearAll() {
-        autoHandler.removeCallbacks(autoSubmit);
+        cancelAuto();
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) {
             try {
@@ -2782,7 +2801,7 @@ public class KeyboardService extends InputMethodService {
 
     private void press(String k) {
         if (k.equals("OK")) {
-            autoHandler.removeCallbacks(autoSubmit);
+            cancelAuto();
             lastKeyT = android.os.SystemClock.uptimeMillis();
             String v = buf.toString();
             if (v.length() > 0) learnTyped(v);
@@ -2795,7 +2814,7 @@ public class KeyboardService extends InputMethodService {
         }
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
-        autoHandler.removeCallbacks(autoSubmit);
+        cancelAuto();
         lastKeyT = android.os.SystemClock.uptimeMillis();
         if (k.equals("<")) {
             ic.deleteSurroundingText(1, 0);
@@ -2815,6 +2834,7 @@ public class KeyboardService extends InputMethodService {
             ic.commitText(k, 1);
             buf.append(k);
             autoHandler.postDelayed(autoSubmit, AUTO_DELAY_MS);
+            if (ScanService.instantOk && buf.length() >= 3) autoHandler.postDelayed(fastSubmit, 90);
         }
     }
 
@@ -2855,7 +2875,7 @@ public class KeyboardService extends InputMethodService {
         }
         validHandler.removeCallbacks(validTick);
         validHandler.postDelayed(validTick, 300);
-        autoHandler.removeCallbacks(autoSubmit);
+        cancelAuto();
         buf.setLength(0);
         FloatDock.ensure();
         if (quickOpen && !restarting) {
