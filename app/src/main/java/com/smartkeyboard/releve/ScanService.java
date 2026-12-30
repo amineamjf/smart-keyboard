@@ -387,8 +387,8 @@ public class ScanService extends AccessibilityService {
     // ---------- Suivre l'ordre de la base / deplacer un compteur ----------
 
     public static boolean followDb = true;
-    /** Mode du suivi (voir AutoPlan.followAfterEveryEntry): 0 = comme avant (defaut), 1 = comme fin novembre, 2 = aucun deplacement. */
-    public static int followMode = 0;
+    /** Suivi de la base a la main, fixe (demande de l'utilisateur 30/12): comme fin novembre, sans reglage (voir AutoPlan.followAfterEveryEntry). */
+    public static final int followMode = 1;
     public static boolean byTime = false;   // automatique groupee par heure de lecture (desactive par defaut)
     private boolean following = false;
     private int followTries = 0;
@@ -4398,7 +4398,6 @@ public class ScanService extends AccessibilityService {
             stopAbnormal = sp.getBoolean("stopAbn", false);
             groupView = Math.max(0, Math.min(2, sp.getInt("groupView", 0)));
             instantOk = sp.getBoolean("instantOk", false);
-            followMode = Math.max(0, Math.min(2, sp.getInt("followMode", 0)));
             Smart.factorX10 = sp.getInt("smartX", 20);
             Smart.minRise = sp.getLong("smartMin8", 8);
             Smart.on = sp.getBoolean("smartOn", true);
@@ -4463,7 +4462,7 @@ public class ScanService extends AccessibilityService {
         c.getSharedPreferences("cfg", android.content.Context.MODE_PRIVATE).edit()
                 .putInt("photoMode", photoMode).putLong("maxJump3", maxJump)
                 .putLong("maxDrop", maxDrop).putLong("ceiling60", ceiling).putInt("smartX", Smart.factorX10)
-                .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh).putBoolean("stopAbn", stopAbnormal).putInt("groupView", groupView).putBoolean("instantOk", instantOk).putInt("followMode", followMode)
+                .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh).putBoolean("stopAbn", stopAbnormal).putInt("groupView", groupView).putBoolean("instantOk", instantOk)
                 .putBoolean("earlyOn2", earlyOn).putInt("earlyMin", earlyMin)
                 .putBoolean("smartOn", Smart.on).putInt("smartWin", Smart.win).putInt("smartHist", Smart.minHist)
                 .putString("skipAnoms", skipAnomsString()).apply();
