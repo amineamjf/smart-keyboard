@@ -195,6 +195,23 @@ final class AutoPlan {
         return batch ? ms : Math.max(120, ms / 2);
     }
 
+    /**
+     * Mode du suivi de la base apres un releve a la main: 0 = comme avant (retour a la base apres chaque releve,
+     * glissades proches), 1 = comme fin novembre (retour seulement apres une recherche faite par l'utilisateur, pas de
+     * glissades proches), 2 = aucun deplacement automatique.
+     */
+    static boolean followAfterEveryEntry(int mode) {
+        return mode == 0;
+    }
+
+    static boolean nearSwipes(int mode) {
+        return mode == 0;
+    }
+
+    static boolean followAtAll(int mode) {
+        return mode != 2;
+    }
+
     /** Deux touchers sur STOP a moins de 600 ms l'un de l'autre. */
     static boolean doubleTap(long previous, long now) {
         return previous > 0 && now - previous <= 600;

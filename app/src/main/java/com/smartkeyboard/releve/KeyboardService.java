@@ -2599,6 +2599,14 @@ public class KeyboardService extends InputMethodService {
                 ScanService.saveCfg(this);
                 again.run();
             });
+            pg.card(OptUi.ROUTE, ScanService.followMode == 0 ? OFF : OptUi.GREEN, "Mode du suivi \u00E0 la main",
+                    ScanService.followMode == 0 ? "comme avant (retour apr\u00E8s chaque relev\u00E9) \u2022 toucher"
+                            : ScanService.followMode == 1 ? "comme fin novembre (retour apr\u00E8s ma recherche seulement) \u2022 toucher"
+                            : "aucun d\u00E9placement automatique \u2022 toucher", -1, () -> {
+                ScanService.followMode = (ScanService.followMode + 1) % 3;
+                ScanService.saveCfg(this);
+                again.run();
+            });
             pg.card(OptUi.ROUTE, ScanService.byTime ? OptUi.GREEN : OFF, "Auto par heure de lecture",
                     ScanService.byTime ? "Activ\u00E9" : "D\u00E9sactiv\u00E9", ScanService.byTime ? 1 : 0, () -> {
                         ScanService.byTime = !ScanService.byTime;
