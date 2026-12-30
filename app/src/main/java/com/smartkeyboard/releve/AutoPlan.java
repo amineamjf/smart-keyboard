@@ -90,6 +90,15 @@ final class AutoPlan {
         return attempt % 2 == 0 ? Ok.TAP : Ok.CLICK;
     }
 
+    /**
+     * A la main, premier essai sur "Ok": le "clic" d'accessibilite part tout de suite (le geste prend plus de temps),
+     * le geste n'est utilise qu'au deuxieme essai. Clavier ouvert: on le ferme d'abord comme avant.
+     */
+    static Ok okActionByHand(boolean keyboardShown, int attempt) {
+        if (keyboardShown && attempt < 2) return Ok.HIDE_KEYBOARD;
+        return attempt % 2 == 0 ? Ok.CLICK : Ok.TAP;
+    }
+
     /** Attente entre deux touchers sur le "Ok" du message; a la main jamais plus d'une demi-seconde. */
     static long okWaitMs(boolean batch, boolean keyboardClosing) {
         if (batch) return 700;
@@ -125,7 +134,7 @@ final class AutoPlan {
 
     /** Attente avant de retoucher "Ok" a la main: courte pour les 3 premiers essais, puis comme avant. */
     static long okRetryByHandMs(int tries) {
-        return tries <= 3 ? 200 : 500;
+        return tries <= 3 ? 120 : 500;
     }
 
     /** Reprises d'un envoi a la main apres un echec (soit 6 essais en tout). */

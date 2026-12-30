@@ -1537,6 +1537,8 @@ public class ScanService extends AccessibilityService {
 
     private boolean treeDumped = false;
     private long subOkT = 0;
+    /** A la main: la ressaisie ecrit directement dans le champ (sans attendre le clavier); sinon retour a l'ancienne saisie. */
+    private boolean subDirectFirst = false;
     private int subOkTries = 0;
     private boolean subDirect = false;
     private int sub2Taps = 0;
@@ -1668,6 +1670,7 @@ public class ScanService extends AccessibilityService {
                     subKbTries = 0;
                     subNudged = false;
                     subDirect = false;
+                    subDirectFirst = true;
                     handler.postDelayed(submitStep, AutoPlan.stepMs(autoRunning && !aSingle, d(250), POLL));
                     return;
                 }
@@ -1677,6 +1680,18 @@ public class ScanService extends AccessibilityService {
                 }
             } else if (subPhase == 3) {
                 KeyboardService k = KeyboardService.instance;
+                if (subDirectFirst && !(autoRunning && !aSingle) && field != null && isEmptyField(field) && !subDirect) {
+                    subDirect = true;
+                    Bundle sf = new Bundle();
+                    sf.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, subValue);
+                    field.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                    boolean fok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, sf);
+                    log("ressaisie directe de " + subValue + " (" + fok + ")");
+                    subPhase = 4;
+                    subPhaseT = now;
+                    handler.postDelayed(submitStep, POLL);
+                    return;
+                }
                 if (field != null && isEmptyField(field) && k != null
                         && AutoPlan.readyToType(autoRunning && !aSingle, field.isFocused(), keyboardShown() || holdKeyboard(),
                                 now - subPhaseT, d(250))
@@ -1712,6 +1727,19 @@ public class ScanService extends AccessibilityService {
                     return;
                 }
             } else if (subPhase == 4) {
+                // ressaisie directe sans effet apres 0,7 s: retour a la saisie par le clavier, comme avant
+                if (subDirectFirst && field != null && now - subPhaseT > 700 && !subValue.equals(textOf(field))) {
+                    subDirectFirst = false;
+                    subDirect = false;
+                    if (!isEmptyField(field)) clearField(field);
+                    log("ressaisie directe sans effet: saisie par le clavier");
+                    subPhase = 3;
+                    subPhaseT = now;
+                    subKbTries = 0;
+                    subNudged = false;
+                    handler.postDelayed(submitStep, POLL);
+                    return;
+                }
                 // l'application web met parfois du temps a exposer le texte saisi
                 if (field != null) {
                     try {
@@ -6435,7 +6463,9 @@ public class ScanService extends AccessibilityService {
         long nowOk = SystemClock.uptimeMillis();
         if (nowOk - okT > 3000) okAttempt = 0;   // nouveau message
         okT = nowOk;
-        AutoPlan.Ok how = AutoPlan.okAction(keyboardShown(), okAttempt++);
+        boolean okByHand = !(autoRunning && !aSingle);
+        AutoPlan.Ok how = okByHand ? AutoPlan.okActionByHand(keyboardShown(), okAttempt++)
+                : AutoPlan.okAction(keyboardShown(), okAttempt++);
         KeyboardService kb = KeyboardService.instance;
         if (how == AutoPlan.Ok.HIDE_KEYBOARD && kb != null) {
             kb.requestHideSelf(0);
