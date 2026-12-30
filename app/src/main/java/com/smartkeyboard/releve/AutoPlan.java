@@ -219,6 +219,16 @@ final class AutoPlan {
         return followingGoto && sinceStartMs > FOLLOW_SEARCH_MAX_MS;
     }
 
+    /**
+     * Le bouton STOP n'est affiche que pour une recherche du suivi (aucun envoi, photo ni passe en cours) alors que
+     * l'application d'origine n'est plus au premier plan depuis trop longtemps: la recherche est abandonnee.
+     */
+    static final long STALE_GOTO_MS = 8000;
+
+    static boolean staleFollowGoto(boolean onlyGoto, boolean originalAppFront, long awayMs) {
+        return onlyGoto && !originalAppFront && awayMs > STALE_GOTO_MS;
+    }
+
     /** Deux touchers sur STOP a moins de 600 ms l'un de l'autre. */
     static boolean doubleTap(long previous, long now) {
         return previous > 0 && now - previous <= 600;

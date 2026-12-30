@@ -1298,13 +1298,35 @@ public class ScanService extends AccessibilityService {
     };
 
     private StopButton stopButton;
+    private long stopAwayT = 0;
+    private boolean stopShownLogged = false;
 
     /** Affiche le bouton STOP tant qu'une automatisation tourne. */
     private final Runnable stopWatch = new Runnable() {
         @Override
         public void run() {
             if (stopButton != null) {
-                stopButton.show(busy || autoRunning || photoPhase != 0 || camPhase != 0 || gotoKey != null);
+                boolean onlyGoto = gotoKey != null && !busy && !autoRunning && photoPhase == 0 && camPhase == 0;
+                long nowW = SystemClock.uptimeMillis();
+                if (onlyGoto && originalAppFront() == 0) {
+                    if (stopAwayT == 0) stopAwayT = nowW;
+                } else {
+                    stopAwayT = 0;
+                }
+                if (AutoPlan.staleFollowGoto(onlyGoto, stopAwayT == 0, stopAwayT == 0 ? 0 : nowW - stopAwayT)) {
+                    log("SUIVI: recherche de " + gotoKey + " abandonnee, l'application d'origine n'est plus au premier plan");
+                    gotoKey = null;
+                    gotoPhase = 0;
+                    following = false;
+                    stopAwayT = 0;
+                }
+                boolean showStop = busy || autoRunning || photoPhase != 0 || camPhase != 0 || gotoKey != null;
+                if (showStop && !stopShownLogged) {
+                    log("STOP affiche: busy=" + busy + " auto=" + autoRunning + " photo=" + photoPhase + " cam=" + camPhase
+                            + " goto=" + (gotoKey != null));
+                }
+                stopShownLogged = showStop;
+                stopButton.show(showStop);
             }
             handler.postDelayed(this, 300);
         }
