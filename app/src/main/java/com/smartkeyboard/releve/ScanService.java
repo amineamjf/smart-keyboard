@@ -23,6 +23,11 @@ public class ScanService extends AccessibilityService {
     public static boolean fast = false;
     private int slowLeft = 0;
 
+    /** Attente d'une etape anomalie/annotation: a la main (un seul compteur) la moitie, en groupe inchangee. */
+    private long da(long ms) {
+        return AutoPlan.anomalyWaitMs(autoRunning && !aSingle, ms);
+    }
+
     private long d(long ms) {
         return (fast && slowLeft == 0) ? Math.max(80, ms * 45 / 100) : ms;
     }
@@ -1731,7 +1736,7 @@ public class ScanService extends AccessibilityService {
                     subPhaseT = now;
                     sub2Taps = 1;
                     sub2TapT = now;
-                    handler.postDelayed(submitStep, d(250));
+                    handler.postDelayed(submitStep, AutoPlan.stepMs(autoRunning && !aSingle, d(250), 100));
                     return;
                 }
                 if (!subDirect && now - subPhaseT > 900 && field != null && !subValue.equals(textOf(field))) {
@@ -5536,7 +5541,7 @@ public class ScanService extends AccessibilityService {
         aStuck = 0;
         aScrollDir = -1;
         aLastOpts = "";
-        aGo(A_AN_PICK, 600);
+        aGo(A_AN_PICK, da(600));
     }
 
     /** Choix dans une liste ouverte (annotation si ann=true, sinon code releve). */
@@ -5561,7 +5566,7 @@ public class ScanService extends AccessibilityService {
                 boolean ok = tapNode(nodes.get(idx));
                 if (!ok) ok = clickUp(nodes.get(idx));
                 log((ann ? "annotation" : "anomalie") + ": choix " + texts.get(idx) + " (" + ok + ")");
-                aGo(ann ? A_AN_CHECK : A_ZL_CHECK, 700);
+                aGo(ann ? A_AN_CHECK : A_ZL_CHECK, da(700));
                 return;
             }
             // On remonte d'abord vers le haut de la liste (elle peut s'ouvrir au milieu), puis on descend
@@ -5751,7 +5756,7 @@ public class ScanService extends AccessibilityService {
         log("anomalie: fleche Localisation (" + ok + ")");
         aPhase = A_ZL_BTN;
         aT = now;
-        aPost(800);
+        aPost(da(800));
     }
 
     private void aZlBtn(AccessibilityNodeInfo root, boolean inApp, long now) {
@@ -5760,7 +5765,7 @@ public class ScanService extends AccessibilityService {
             boolean ok = tapNode(b);
             if (!ok) ok = clickUp(b);
             log("anomalie: 'Je ne peux pas localiser' (" + ok + ")");
-            aGo(A_ZL_CLOSURE, 800);
+            aGo(A_ZL_CLOSURE, da(800));
             return;
         }
         if (now - aT > 3500) {
@@ -5773,7 +5778,7 @@ public class ScanService extends AccessibilityService {
 
     private void aZlClosure(AccessibilityNodeInfo root, boolean inApp, long now) {
         if (inApp && findText(root, "Cl\u00F4ture de l", 0) != null) {
-            aGo(A_ZL_OPEN, 300);
+            aGo(A_ZL_OPEN, da(300));
             return;
         }
         if (now - aT > 5000) {
@@ -5798,7 +5803,7 @@ public class ScanService extends AccessibilityService {
         aStuck = 0;
         aScrollDir = -1;
         aLastOpts = "";
-        aGo(A_ZL_PICK, 600);
+        aGo(A_ZL_PICK, da(600));
     }
 
     private void startPhotoClosure() {
@@ -5820,7 +5825,7 @@ public class ScanService extends AccessibilityService {
     private void autoClosureBack() {
         aWaitSubmit = false;
         busy = false;
-        if (autoRunning) aGo(A_ZL_CLOSE, 500);
+        if (autoRunning) aGo(A_ZL_CLOSE, da(500));
     }
 
     private void aZlClose(AccessibilityNodeInfo root, boolean inApp, long now) {
@@ -5829,7 +5834,7 @@ public class ScanService extends AccessibilityService {
             boolean ok = tapNode(b);
             if (!ok) ok = clickUp(b);
             log("anomalie: Cloturer l'intervention (" + ok + ")");
-            aGo(A_ZL_NEXT, 900);
+            aGo(A_ZL_NEXT, da(900));
             return;
         }
         if (now - aT > 4000) {

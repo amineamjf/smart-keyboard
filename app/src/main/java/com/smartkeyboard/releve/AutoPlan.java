@@ -177,6 +177,15 @@ final class AutoPlan {
         return Long.parseLong(typed) > Long.parseLong(oldIdx);
     }
 
+    /**
+     * Anomalie / annotation d'un seul compteur (a la main): attente minimale avant de relire l'ecran, divisee par deux
+     * (jamais moins de 120 ms). Chaque etape verifie ensuite l'ecran et reessaie jusqu'a son delai maximal.
+     * En groupe: inchange. La prise de photo n'est pas concernee.
+     */
+    static long anomalyWaitMs(boolean batch, long ms) {
+        return batch ? ms : Math.max(120, ms / 2);
+    }
+
     /** Deux touchers sur STOP a moins de 600 ms l'un de l'autre. */
     static boolean doubleTap(long previous, long now) {
         return previous > 0 && now - previous <= 600;
