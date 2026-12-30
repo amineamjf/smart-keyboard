@@ -1568,7 +1568,9 @@ public class ScanService extends AccessibilityService {
                 return;
             }
             AccessibilityNodeInfo field = findId(root, "modelInputIdx", 0);
-            AccessibilityNodeInfo dialog = findAlert(root);
+            // a la main, pendant la ressaisie (phases 3 et 4) le message n'est pas lu: quatre lectures de l'ecran en moins
+            AccessibilityNodeInfo dialog = ((subPhase == 3 || subPhase == 4) && !(autoRunning && !aSingle))
+                    ? null : findAlert(root);
             String meter = meterLabel(root);
             // ressaisie apres un message: seulement sur le compteur pour lequel l'index a ete tape
             if (subPhase >= 2 && subPhase <= 4 && AutoPlan.otherMeter(subMeter, meter)) {
@@ -1671,6 +1673,18 @@ public class ScanService extends AccessibilityService {
                     subNudged = false;
                     subDirect = false;
                     subDirectFirst = true;
+                    if (!(autoRunning && !aSingle)) {   // a la main: toucher et ecrire dans le meme tour, sans attendre un tour de lecture
+                        subDirect = true;
+                        Bundle s2f = new Bundle();
+                        s2f.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, subValue);
+                        field.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                        boolean f2 = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, s2f);
+                        log("ressaisie directe de " + subValue + " (" + f2 + ")");
+                        subPhase = 4;
+                        subPhaseT = now;
+                        handler.postDelayed(submitStep, POLL);
+                        return;
+                    }
                     handler.postDelayed(submitStep, AutoPlan.stepMs(autoRunning && !aSingle, d(250), POLL));
                     return;
                 }
@@ -6488,6 +6502,12 @@ public class ScanService extends AccessibilityService {
                 return g;
             }
             return false;
+        }
+        if (okByHand) {
+            Rect rb = new Rect();
+            ok.getBoundsInScreen(rb);
+            log("Ok: essai " + okAttempt + " actif=" + ok.isEnabled() + " visible=" + ok.isVisibleToUser() + " cliquable=" + ok.isClickable()
+                    + " zone=" + rb.toShortString());
         }
         boolean t = how == AutoPlan.Ok.CLICK ? clickUp(ok) : tapNode(ok);
         if (!t) t = how == AutoPlan.Ok.CLICK ? tapNode(ok) : clickUp(ok);
