@@ -234,6 +234,11 @@ public class ScanService extends AccessibilityService {
         @Override
         public void run() {
             steps++;
+            if (gotoKey != null && AutoPlan.followSearchExpired(followDb && following, SystemClock.uptimeMillis() - t0)) {
+                log("SUIVI: recherche de " + gotoKey + " trop longue");
+                gotoFail("delai de recherche depasse");
+                return;
+            }
             if (steps > 160) {
                 log("abandon, delai depasse");
                 if (followDb && gotoKey != null) gotoFail("delai de recherche depasse");
@@ -387,8 +392,8 @@ public class ScanService extends AccessibilityService {
     // ---------- Suivre l'ordre de la base / deplacer un compteur ----------
 
     public static boolean followDb = true;
-    /** Suivi de la base a la main, fixe (demande de l'utilisateur 30/12): comme fin novembre, sans reglage (voir AutoPlan.followAfterEveryEntry). */
-    public static final int followMode = 1;
+    /** Suivi de la base a la main, fixe et sans reglage (30/12): retour a la base apres chaque releve (voir AutoPlan.followAfterEveryEntry). */
+    public static final int followMode = 0;
     public static boolean byTime = false;   // automatique groupee par heure de lecture (desactive par defaut)
     private boolean following = false;
     private int followTries = 0;
@@ -1046,13 +1051,17 @@ public class ScanService extends AccessibilityService {
      * Compteur de notre base absent de l'application d'origine ("non repertorie"): on le marque comme tel (il sera
      * saute au suivi) et on ouvre la saisie rapide pour entrer son index dans notre tableau.
      */
-    private void offerOffApp(String key) {
+    private void offerOffApp(String key, boolean mark) {
         try {
             final Meters.Row r = Meters.find(key);
             if (r == null || r.extra || !r.newIdx.isEmpty() || Meters.isOffApp(r)) return;
-            r.note = Meters.OFFAPP + " (absent de l'application)";
-            saveTable(this);
-            log("NON REPERTORIE: " + key + " absent de l'application, saisie dans notre tableau");
+            if (mark) {   // seulement apres un echec certain de la recherche, jamais apres une simple attente trop longue
+                r.note = Meters.OFFAPP + " (absent de l'application)";
+                saveTable(this);
+                log("NON REPERTORIE: " + key + " absent de l'application, saisie dans notre tableau");
+            } else {
+                log("SUIVI: " + key + " pas trouve en " + AutoPlan.FOLLOW_SEARCH_MAX_MS / 1000 + " s, saisie a la main proposee (rien n'est marque)");
+            }
             final KeyboardService k = KeyboardService.instance;
             if (k != null) {
                 handler.post(() -> k.openQuickFor(r));
@@ -1104,7 +1113,8 @@ public class ScanService extends AccessibilityService {
         toast("Compteur " + gotoKey + ": " + why);
         following = false;
         gotoKey = null;
-        if (failedKey != null && why.startsWith("introuvable dans l'application")) offerOffApp(failedKey);
+        if (failedKey != null && why.startsWith("introuvable dans l'application")) offerOffApp(failedKey, true);
+        else if (failedKey != null && why.startsWith("delai de recherche depasse")) offerOffApp(failedKey, false);
         gotoPhase = 0;
         gotoClosed = false;
         gotoTabText = "";

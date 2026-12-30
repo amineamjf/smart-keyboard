@@ -212,6 +212,13 @@ final class AutoPlan {
         return mode != 2;
     }
 
+    /** Duree maximale de la recherche du compteur attendu par le suivi de la base (jamais pour une recherche demandee). */
+    static final long FOLLOW_SEARCH_MAX_MS = 10000;
+
+    static boolean followSearchExpired(boolean followingGoto, long sinceStartMs) {
+        return followingGoto && sinceStartMs > FOLLOW_SEARCH_MAX_MS;
+    }
+
     /** Deux touchers sur STOP a moins de 600 ms l'un de l'autre. */
     static boolean doubleTap(long previous, long now) {
         return previous > 0 && now - previous <= 600;
