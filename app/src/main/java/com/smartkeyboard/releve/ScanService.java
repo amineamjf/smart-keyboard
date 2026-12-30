@@ -4215,6 +4215,20 @@ public class ScanService extends AccessibilityService {
     public static boolean skipHigh = true;
     /** Option, desactivee par defaut: en groupe, s'arreter sur un compteur dont la hausse est anormale pour lui. */
     public static boolean stopAbnormal = false;
+    /** Affichage en groupe: 0 = comme avant (defaut), 1 = clavier masque + cartes flottantes, 2 = clavier masque seul. */
+    public static int groupView = 0;
+
+    /** Vrai pendant la passe groupee quand le clavier doit rester masque (option). */
+    public static boolean groupHide() {
+        ScanService s = instance;
+        return s != null && AutoPlan.hideKeyboardInGroup(groupView, autoRunning && !s.aSingle, s.typingFailed);
+    }
+
+    /** Vrai pendant la passe groupee quand les cartes flottantes doivent rester visibles (option). */
+    public static boolean groupCards() {
+        ScanService s = instance;
+        return s != null && AutoPlan.cardsInGroup(groupView, autoRunning && !s.aSingle);
+    }
     /** Anomalies (texte normalise) que l'auto doit sauter au lieu de photographier. */
     public static final java.util.Set<String> SKIP_ANOMS =
             java.util.Collections.synchronizedSet(new java.util.TreeSet<String>());
@@ -4310,6 +4324,7 @@ public class ScanService extends AccessibilityService {
             maxDrop = sp.getLong("maxDrop", 10);
             ceiling = sp.getLong("ceiling60", 60);
             stopAbnormal = sp.getBoolean("stopAbn", false);
+            groupView = Math.max(0, Math.min(2, sp.getInt("groupView", 0)));
             Smart.factorX10 = sp.getInt("smartX", 20);
             Smart.minRise = sp.getLong("smartMin8", 8);
             Smart.on = sp.getBoolean("smartOn", true);
@@ -4374,7 +4389,7 @@ public class ScanService extends AccessibilityService {
         c.getSharedPreferences("cfg", android.content.Context.MODE_PRIVATE).edit()
                 .putInt("photoMode", photoMode).putLong("maxJump3", maxJump)
                 .putLong("maxDrop", maxDrop).putLong("ceiling60", ceiling).putInt("smartX", Smart.factorX10)
-                .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh).putBoolean("stopAbn", stopAbnormal)
+                .putLong("smartMin8", Smart.minRise).putBoolean("skipHigh", skipHigh).putBoolean("stopAbn", stopAbnormal).putInt("groupView", groupView)
                 .putBoolean("earlyOn2", earlyOn).putInt("earlyMin", earlyMin)
                 .putBoolean("smartOn", Smart.on).putInt("smartWin", Smart.win).putInt("smartHist", Smart.minHist)
                 .putString("skipAnoms", skipAnomsString()).apply();
@@ -4483,6 +4498,14 @@ public class ScanService extends AccessibilityService {
         closureFlow = false;
         t0 = SystemClock.uptimeMillis();
         autoRunning = true;
+        if (groupView != 0) {   // option: le clavier disparait pendant toute la passe groupee
+            try {
+                KeyboardService k0 = KeyboardService.instance;
+                if (k0 != null) k0.requestHideSelf(0);
+                FloatCards.refresh();
+            } catch (Throwable ignored) {
+            }
+        }
         reconcileSent();
         aTried.clear();
         aAgain.clear();
@@ -4708,6 +4731,7 @@ public class ScanService extends AccessibilityService {
         boolean was = autoRunning;
         autoRunning = false;
         aSingle = false;
+        if (groupView != 0) FloatCards.refresh();
         aForce = false;
         aOvAnn = null;
         aOvAnom = null;

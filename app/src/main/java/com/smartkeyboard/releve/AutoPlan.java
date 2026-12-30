@@ -152,6 +152,19 @@ final class AutoPlan {
         return sending && !batch && !typingFailed && sinceStepMs < 15000;
     }
 
+    /**
+     * Option "affichage en groupe" (0 = comme avant, 1 = clavier masque + cartes flottantes, 2 = clavier masque seul).
+     * Le clavier reste masque pendant toute la passe groupee, sauf apres un echec de saisie (il revient alors).
+     */
+    static boolean hideKeyboardInGroup(int view, boolean batch, boolean typingFailed) {
+        return view != 0 && batch && !typingFailed;
+    }
+
+    /** Cartes (numero, ancien, nouveau) gardees visibles pendant la passe groupee. */
+    static boolean cardsInGroup(int view, boolean batch) {
+        return view == 1 && batch;
+    }
+
     /** Deux touchers sur STOP a moins de 600 ms l'un de l'autre. */
     static boolean doubleTap(long previous, long now) {
         return previous > 0 && now - previous <= 600;

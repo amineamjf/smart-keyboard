@@ -118,10 +118,10 @@ final class FloatCards {
             ticking = false;
             try {
                 ScanService s = ScanService.instance;
-                if (s == null || !isOn(s)) return;
+                if (s == null || !(isOn(s) || ScanService.groupCards())) return;
                 int front = s.originalAppFront();
                 if (front >= 0) awayFromApp = front == 0;
-                boolean busyNow = ScanService.autoRunning || awayFromApp;
+                boolean busyNow = (ScanService.autoRunning && !ScanService.groupCards()) || awayFromApp;
                 if (busyNow != suspended) {
                     suspended = busyNow;
                     refresh();
@@ -267,10 +267,11 @@ final class FloatCards {
         UI.post(() -> {
             try {
                 ScanService s = ScanService.instance;
-                boolean want = s != null && isOn(s) && !suspended;
-                int m = s == null ? 3 : mode(s);
+                boolean force = ScanService.groupCards();   // option: cartes gardees pendant la passe groupee
+                boolean want = s != null && (isOn(s) || force) && !suspended;
+                int m = s == null ? 3 : (isOn(s) ? mode(s) : (force ? 3 : mode(s)));
                 for (int i = 0; i < 4; i++) {
-                    boolean w = want && (i == NUM ? (numOn(s) && !tNum.isEmpty())
+                    boolean w = want && (i == NUM ? ((numOn(s) || force) && !tNum.isEmpty())
                             : ((m & (1 << i)) != 0 && (i != EXP || !tExp.isEmpty())));
                     if (w && !SHOWN[i]) add(s, i);
                     else if (!w && SHOWN[i]) remove(s, i);

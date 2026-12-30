@@ -2572,6 +2572,14 @@ public class KeyboardService extends InputMethodService {
                         saveBool("follow", ScanService.followDb);
                         again.run();
                     });
+            pg.card(OptUi.EYE, ScanService.groupView != 0 ? OptUi.GREEN : OFF, "Affichage en groupe",
+                    ScanService.groupView == 0 ? "comme avant \u2022 toucher"
+                            : ScanService.groupView == 1 ? "clavier masqu\u00E9 + cartes flottantes \u2022 toucher"
+                            : "clavier masqu\u00E9 seul \u2022 toucher", -1, () -> {
+                ScanService.groupView = (ScanService.groupView + 1) % 3;
+                ScanService.saveCfg(this);
+                again.run();
+            });
             pg.card(OptUi.ROUTE, ScanService.byTime ? OptUi.GREEN : OFF, "Auto par heure de lecture",
                     ScanService.byTime ? "Activ\u00E9" : "D\u00E9sactiv\u00E9", ScanService.byTime ? 1 : 0, () -> {
                         ScanService.byTime = !ScanService.byTime;
@@ -2815,6 +2823,7 @@ public class KeyboardService extends InputMethodService {
     public boolean onShowInputRequested(int flags, boolean configChange) {
         ScanService s = ScanService.instance;
         if (s != null && s.holdKeyboard()) return false;
+        if (ScanService.groupHide()) return false;   // option: pas de clavier pendant la passe groupee
         return super.onShowInputRequested(flags, configChange);
     }
 
