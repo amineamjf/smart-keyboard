@@ -2620,25 +2620,25 @@ public class KeyboardService extends InputMethodService {
             pg.card(OptUi.EYE, stripOn ? OptUi.GREEN : OFF, "Bandeau", stripOn ? "Activ\u00E9" : "Masqu\u00E9",
                     stripOn ? 1 : 0, () -> {
                         setStripOn(!stripOn);
-                        again.run();
+                        reopen.run();
                     });
             pg.card(OptUi.HASH, showNum ? OptUi.GREEN : OFF, "N\u00B0 compteur", showNum ? "Affich\u00E9" : "Masqu\u00E9",
                     showNum ? 1 : 0, () -> {
                         showNum = !showNum;
                         saveBool("showNum", showNum);
-                        again.run();
+                        reopen.run();
                     });
             pg.card(OptUi.BACK, showOld ? OptUi.GREEN : OFF, "Ancien index", showOld ? "Affich\u00E9" : "Masqu\u00E9",
                     showOld ? 1 : 0, () -> {
                         showOld = !showOld;
                         saveBool("showOld", showOld);
-                        again.run();
+                        reopen.run();
                     });
             pg.card(OptUi.RIGHT, showNew ? OptUi.GREEN : OFF, "Nouvel index", showNew ? "Affich\u00E9" : "Masqu\u00E9",
                     showNew ? 1 : 0, () -> {
                         showNew = !showNew;
                         saveBool("showNew", showNew);
-                        again.run();
+                        reopen.run();
                     });
             pg.section("Apparence");
             pg.card(OptUi.SUN, OptUi.AMBER, "Th\u00E8me", lightTheme ? "Clair" : "Sombre", lightTheme ? 1 : 0, () -> {
