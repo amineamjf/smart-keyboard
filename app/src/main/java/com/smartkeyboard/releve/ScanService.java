@@ -88,6 +88,15 @@ public class ScanService extends AccessibilityService {
         } catch (Throwable ignored) {
         }
         try {
+            android.content.IntentFilter sf = new android.content.IntentFilter();
+            sf.addAction(android.content.Intent.ACTION_SCREEN_OFF);
+            sf.addAction(android.content.Intent.ACTION_SCREEN_ON);
+            sf.addAction(android.content.Intent.ACTION_USER_PRESENT);
+            registerReceiver(screenState, sf);
+        } catch (Throwable ignored) {
+        }
+        updateScreenHidden();
+        try {
             FloatCards.reset();
             FloatCards.refresh();
         } catch (Throwable ignored) {
@@ -126,6 +135,10 @@ public class ScanService extends AccessibilityService {
         if (stopButton != null) stopButton.show(false);
         try {
             unregisterReceiver(screenOff);
+        } catch (Throwable ignored) {
+        }
+        try {
+            unregisterReceiver(screenState);
         } catch (Throwable ignored) {
         }
         return super.onUnbind(intent);
@@ -1304,6 +1317,35 @@ public class ScanService extends AccessibilityService {
         }
     };
 
+    /** Vrai quand l'ecran est eteint ou verrouille: toutes les fenetres flottantes sont retirees. */
+    static volatile boolean screenHidden = false;
+
+    private final android.content.BroadcastReceiver screenState = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context c, android.content.Intent i) {
+            updateScreenHidden();
+        }
+    };
+
+    /** Ecran eteint ou verrou affiche = true. En cas de doute (erreur), on ne cache rien. */
+    private void updateScreenHidden() {
+        boolean hid = false;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            hid = (pm != null && !pm.isInteractive()) || (km != null && km.isKeyguardLocked());
+        } catch (Throwable ignored) {
+        }
+        if (hid != screenHidden) {
+            screenHidden = hid;
+            log(hid ? "ecran eteint/verrouille: fenetres flottantes masquees" : "ecran deverrouille: fenetres flottantes reaffichees");
+            try {
+                FloatCards.refresh();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     private StopButton stopButton;
     private long stopAwayT = 0;
     private boolean stopShownLogged = false;
@@ -1333,7 +1375,8 @@ public class ScanService extends AccessibilityService {
                             + " goto=" + (gotoKey != null));
                 }
                 stopShownLogged = showStop;
-                stopButton.show(showStop);
+                updateScreenHidden();
+                stopButton.show(showStop && !screenHidden);
             }
             handler.postDelayed(this, 300);
         }

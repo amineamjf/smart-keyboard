@@ -268,7 +268,7 @@ final class FloatCards {
             try {
                 ScanService s = ScanService.instance;
                 boolean force = ScanService.groupCards();   // option: cartes gardees pendant la passe groupee
-                boolean want = s != null && (isOn(s) || force) && !suspended;
+                boolean want = s != null && (isOn(s) || force) && !suspended && !ScanService.screenHidden;
                 int m = s == null ? 3 : (isOn(s) ? mode(s) : (force ? 3 : mode(s)));
                 for (int i = 0; i < 4; i++) {
                     boolean w = want && (i == NUM ? ((numOn(s) || force) && !tNum.isEmpty())

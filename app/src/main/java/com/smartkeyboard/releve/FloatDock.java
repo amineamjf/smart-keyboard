@@ -152,7 +152,7 @@ final class FloatDock {
                     int front = s.originalAppFront();
                     if (front >= 0) inOriginal = front == 1; // -1 = inconnu: on garde l'etat precedent
                 }
-                boolean vis = s != null && !ScanService.autoRunning && inOriginal;
+                boolean vis = s != null && !ScanService.autoRunning && inOriginal && !ScanService.screenHidden;
                 if (vis) {
                     if (handle == null) addHandle(s);
                     if (clientOn(s) && card == null) addCard(s);
