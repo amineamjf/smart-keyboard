@@ -2499,7 +2499,9 @@ public class KeyboardService extends InputMethodService {
 
     private View buildOptions() {
         final OptUi.Page pg = new OptUi.Page(this);
-        final Runnable again = () -> setInputView(buildOptions());
+        final Runnable reopen = () -> setInputView(buildOptions());
+        // 31/12: apres un appui dans les reglages, retour direct au clavier normal
+        final Runnable again = () -> setInputView(buildMain());
         final int OFF = OptUi.GREY;
 
         if (optTab == 0) {
@@ -2649,7 +2651,7 @@ public class KeyboardService extends InputMethodService {
             if (!routeReport.isEmpty()) {
                 pg.note("Analyse de la tourn\u00E9e", routeReport, () -> {
                     routeReport = "";
-                    again.run();
+                    reopen.run();
                 });
             }
             pg.section("Tourn\u00E9e");
@@ -2663,6 +2665,7 @@ public class KeyboardService extends InputMethodService {
                         } catch (Throwable t) {
                             Toast.makeText(this, "Impossible d'ouvrir le choix des tourn\u00E9es", Toast.LENGTH_SHORT).show();
                         }
+                        again.run();
                     });
             pg.card(OptUi.AFTER, OptUi.AMBER, "Placer apr\u00E8s", "Apr\u00E8s le dernier", -1, () -> {
                 if (noSvc()) return;
@@ -2675,6 +2678,7 @@ public class KeyboardService extends InputMethodService {
                 if (ScanService.instance != null) {
                     Toast.makeText(this, ScanService.instance.undoMove(), Toast.LENGTH_SHORT).show();
                 }
+                again.run();
             });
             pg.card(OptUi.LEARN, OptUi.GREY, "Apprendre l'ordre", "Suivre la base", -1,
                     () -> hideThen(() -> {
@@ -2688,7 +2692,7 @@ public class KeyboardService extends InputMethodService {
                 } catch (Throwable t) {
                     routeReport = "Analyse impossible: " + t;
                 }
-                again.run();
+                reopen.run();
             });
             pg.card(OptUi.SIGMA, OptUi.TEAL, "Analyser conso", "Liste Cl\u00F4tur\u00E9es", -1,
                     () -> hideThen(() -> {
@@ -2703,9 +2707,15 @@ public class KeyboardService extends InputMethodService {
                 setInputView(buildMain());
                 ScanService.instance.openAddMeter();
             });
-            pg.card(OptUi.DL, OptUi.GREY, "Lire le journal", "Importer", -1, () -> LogAuto.run(this, true));
+            pg.card(OptUi.DL, OptUi.GREY, "Lire le journal", "Importer", -1, () -> {
+                LogAuto.run(this, true);
+                again.run();
+            });
             pg.section("Syst\u00E8me");
-            pg.card(OptUi.CLOCK, OptUi.GREY, "Date et heure", "R\u00E9glages", -1, () -> openDateSettings());
+            pg.card(OptUi.CLOCK, OptUi.GREY, "Date et heure", "R\u00E9glages", -1, () -> {
+                openDateSettings();
+                again.run();
+            });
             pg.card(OptUi.KB, OptUi.GREY, "Changer de clavier", "S\u00E9lecteur", -1, () -> {
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
                 imm.showInputMethodPicker();
@@ -2736,7 +2746,7 @@ public class KeyboardService extends InputMethodService {
             final int ti = i;
             go[i] = () -> {
                 optTab = ti;
-                again.run();
+                reopen.run();
             };
         }
         View tabs = OptUi.tabs(this, optTab, new String[]{"Auto", "Affichage", "Outils", "Photos"},
