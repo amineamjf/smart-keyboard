@@ -1,0 +1,45 @@
+name: Publish apk-test-suivi-35
+on:
+  push:
+    branches: [ci/publish-apk-test-suivi-35]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: 'e032a90'
+      RUN: '53012656551'
+    steps:
+      - name: Publish the already built and checked APK
+        run: |
+          set -euo pipefail
+          ! gh release view apk-test-suivi-35 >/dev/null 2>&1
+          info=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '.head_sha+" "+.conclusion')
+          full=${info% *}
+          case "$full" in $SHA*) ;; *) exit 1;; esac
+          test "${info#* }" = success
+          gh api "repos/$GH_REPO/actions/artifacts/18349531538/zip" > a.zip
+          unzip -q a.zip -d new
+          gh release download apk-latest -p releve-clavier.apk -D current
+          cp new/*.apk releve-clavier-test-suivi-35.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          cert() { "${tools}apksigner" verify --print-certs "$1" | grep -m1 'SHA-256 digest' | awk '{print $NF}'; }
+          new=$(cert releve-clavier-test-suivi-35.apk)
+          test -n "$new" && test "$new" = "$(cert current/releve-clavier.apk)"
+          code=$("${tools}aapt" dump badging releve-clavier-test-suivi-35.apk | grep -o "versionCode='[0-9]*'" | grep -o '[0-9]*')
+          test "$code" = 2099000701
+          sum=$(sha256sum releve-clavier-test-suivi-35.apk | cut -d' ' -f1)
+          cat > notes.md <<NOTES
+          Version d essai: apres un appui dans les reglages du clavier, retour direct au clavier normal; inclut les versions 32, 33 et 34. Non testee sur telephone.
+          Commit: $full (branche fix/terrain-urgent)
+          versionCode: $code
+          Certificat SHA-256: $new (identique a apk-latest)
+          Tests et build: reussis (https://github.com/$GH_REPO/actions/runs/$RUN). Emulateur: non execute.
+          SHA-256 du fichier: $sum
+          Ne pas desinstaller l application. Sauvegarder le tableau avant la mise a jour.
+          NOTES
+          gh release create apk-test-suivi-35 releve-clavier-test-suivi-35.apk --prerelease --latest=false --target "$full" --title "APK de test 701" --notes-file notes.md
