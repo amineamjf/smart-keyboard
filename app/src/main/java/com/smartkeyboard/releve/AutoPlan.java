@@ -229,6 +229,14 @@ final class AutoPlan {
         return onlyGoto && !originalAppFront && awayMs > STALE_GOTO_MS;
     }
 
+    /**
+     * Saisie a la main: compteur sans historique. La hausse minimale vaut pour tous les compteurs: a partir de ce nombre de m3
+     * la validation automatique attend (photo requise). Sans effet si les alertes intelligentes sont coupees.
+     */
+    static boolean noHistoryOut(boolean smartOn, boolean hasHistory, long rise, long minRise) {
+        return smartOn && !hasHistory && minRise > 0 && rise >= minRise;
+    }
+
     /** Deux touchers sur STOP a moins de 600 ms l'un de l'autre. */
     static boolean doubleTap(long previous, long now) {
         return previous > 0 && now - previous <= 600;

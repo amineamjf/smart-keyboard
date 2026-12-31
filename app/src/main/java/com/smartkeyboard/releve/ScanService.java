@@ -3306,7 +3306,7 @@ public class ScanService extends AccessibilityService {
             String id = readMeterId(root);
             Meters.Row r = id.isEmpty() ? null : lookupRow(root, id);
             if (r == null || !r.oldIdx.matches("\\d{3,9}") || !v.matches("\\d{3,9}") || nameGuess.contains(id)) return false;
-            boolean out = outOfRange(r, Long.parseLong(r.oldIdx), Long.parseLong(v));
+            boolean out = manualOut(r, Long.parseLong(r.oldIdx), Long.parseLong(v));
             return AutoPlan.instantOk(true, r.oldIdx, v, out);
         } catch (Throwable e) {
             return false;
@@ -3334,7 +3334,7 @@ public class ScanService extends AccessibilityService {
             }
             long o = Long.parseLong(r.oldIdx);
             long n = Long.parseLong(v);
-            if (outOfRange(r, o, n)) {
+            if (manualOut(r, o, n)) {
                 holdT = SystemClock.uptimeMillis();
                 log("attente: " + v + (n < o ? " trop bas par rapport a l'ancien " : " trop haut par rapport a l'ancien ") + o
                         + " (" + Smart.describe(r) + " / -" + maxDrop + ", valider a la main)");
@@ -4352,6 +4352,11 @@ public class ScanService extends AccessibilityService {
     }
 
     /** Idem, mais la hausse acceptee vient de l'historique du compteur (seuil intelligent) quand il existe. */
+    /** Saisie a la main seulement (jamais en groupe): hors limites, y compris le minimum pour un compteur sans historique. */
+    private static boolean manualOut(Meters.Row r, long o, long n) {
+        return outOfRange(r, o, n) || AutoPlan.noHistoryOut(Smart.on, Smart.usual(r) >= 0, n - o, Smart.minRise);
+    }
+
     public static boolean outOfRange(Meters.Row r, long o, long n) {
         return n - o > Smart.limit(r) || n < o - maxDrop;
     }
@@ -6691,7 +6696,7 @@ public class ScanService extends AccessibilityService {
                             oflag = 2;
                             note = note.isEmpty() ? "\u26A0 ancien > nouveau : ancien douteux ?"
                                     : note + " | ancien > nouveau";
-                        } else if (outOfRange(r, ov, nv)) {
+                        } else if (manualOut(r, ov, nv)) {
                             oflag = 1;
                             note = note.isEmpty() ? "\u26A0 " + Smart.describe(r) : note + " | " + Smart.describe(r);
                         }

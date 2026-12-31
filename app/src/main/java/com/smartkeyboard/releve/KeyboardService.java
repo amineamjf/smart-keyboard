@@ -2539,48 +2539,6 @@ public class KeyboardService extends InputMethodService {
                 ScanService.instance.startAuto(false);
             });
             pg.section("Limites et vitesse");
-            pg.card(OptUi.UP, OptUi.GREY, "Seuil fixe (facultatif)", (ScanService.maxJump > 0
-                    ? "alerte aussi au-del\u00E0 de +" + ScanService.maxJump + " m\u00B3" : "D\u00C9SACTIV\u00C9: seuil propre \u00E0 chaque compteur")
-                    + " \u2022 toucher", -1, () -> {
-                long[] fx = {0, 25, 50, 100, 200, 500};
-                long nx = fx[0];
-                for (int i = 0; i < fx.length; i++) if (fx[i] > ScanService.maxJump) {
-                    nx = fx[i];
-                    break;
-                }
-                ScanService.maxJump = nx;
-                ScanService.saveCfg(this);
-                again.run();
-            });
-            pg.card(OptUi.UP, OptUi.AMBER, "Seuil intelligent", "\u00D7" + (Smart.factorX10 / 10.0)
-                    + " l'habituel \u2022 toucher", -1, () -> {
-                int[] f = {15, 20, 25, 30, 40};
-                int nx = f[0];
-                for (int i = 0; i < f.length; i++) if (f[i] > Smart.factorX10) {
-                    nx = f[i];
-                    break;
-                }
-                Smart.factorX10 = nx;
-                ScanService.saveCfg(this);
-                again.run();
-            });
-            pg.card(OptUi.UP, OptUi.AMBER, "Hausse minimale", "jamais sous +" + Smart.minRise + " m\u00B3 \u2022 toucher",
-                    -1, () -> {
-                long[] f = {3, 5, 8, 10, 15};
-                long nx = f[0];
-                for (int i = 0; i < f.length; i++) if (f[i] > Smart.minRise) {
-                    nx = f[i];
-                    break;
-                }
-                Smart.minRise = nx;
-                ScanService.saveCfg(this);
-                again.run();
-            });
-            pg.card(OptUi.DOWN, OptUi.AMBER, "Baisse max", "-" + ScanService.maxDrop + " m\u00B3 \u2022 toucher", -1, () -> {
-                ScanService.maxDrop = nextPreset(ScanService.maxDrop, DOWN_PRESETS);
-                ScanService.saveCfg(this);
-                again.run();
-            });
             pg.card(OptUi.BOLT, ScanService.fast ? OptUi.GREEN : OFF, "Vitesse auto",
                     ScanService.fast ? "Rapide" : "Normale", ScanService.fast ? 1 : 0, () -> {
                         ScanService.fast = !ScanService.fast;

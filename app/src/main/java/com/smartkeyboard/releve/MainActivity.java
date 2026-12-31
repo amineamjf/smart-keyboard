@@ -877,7 +877,7 @@ public class MainActivity extends Activity {
         final EditText fixed = field(box, "Seuil fixe en m\u00B3 (0 = aucun)", String.valueOf(ScanService.maxJump), false);
         TextView help = new TextView(this);
         help.setText("Seuil du compteur = max(minimum, facteur \u00D7 m\u00E9diane de ses derniers mois). "
-                + "Sans assez d'historique, aucune alerte intelligente.");
+                + "Sans assez d'historique: alerte d\u00E8s le minimum (saisie \u00E0 la main).");
         help.setTextSize(12);
         help.setPadding(0, 16, 0, 0);
         box.addView(help);
