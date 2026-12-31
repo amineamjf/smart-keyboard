@@ -1339,7 +1339,7 @@ public class ScanService extends AccessibilityService {
         if (busy && !closureFlow && !(autoRunning && !aSingle) && subKey != null && !subKey.isEmpty()) {
             Meters.Row r = Meters.find(subKey);
             if (r != null && !r.extra && r.status != Meters.SENT) {
-                r.note = AutoRules.keepMaybeSent(r, "saisi: " + r.newIdx + " (a confirmer)");
+                r.note = AutoRules.keepMaybeSent(r, "saisi: " + subValue + " (a confirmer)");
                 saveTable(this);
             }
         }
@@ -1874,19 +1874,13 @@ public class ScanService extends AccessibilityService {
         }
     };
 
-    /** Garde tout de suite l'index tape dans le tableau (meme si l'envoi echoue ensuite). */
+    /** Marque le compteur "a confirmer" pendant l'envoi; l'index lui-meme n'est ecrit qu'a la fin de l'envoi. */
     private void preRecord(String value) {
         try {
             if (subKey == null || subKey.isEmpty() || value == null || value.isEmpty()) return;
             Meters.Row r = subRowRef != null ? subRowRef : Meters.find(subKey);
-            if (r == null) {
-                String shown = subMeter == null ? "" : subMeter;
-                int i = shown.indexOf(':');
-                if (i >= 0) shown = shown.substring(i + 1).trim();
-                r = Meters.addExtra(shown.isEmpty() ? subKey : shown, subKey);
-            }
-            r.newIdx = value;
-            if (!r.extra && r.status != Meters.UNLISTED) setLastEntered(r);
+            if (r == null) return;   // compteur hors tableau: la ligne n'est creee qu'apres un envoi reussi
+            // l'index n'entre dans la colonne "Nouvel index" qu'a la fin de l'envoi (recordIndex), jamais avant
             // tant que l'envoi n'est pas lance (champ different, simulation), la valeur reste "a confirmer"
             if (r.status != Meters.SENT && !AutoRules.maybeSent(r)
                     && (r.note.isEmpty() || r.note.startsWith("saisi: ") || r.note.startsWith("index "))) {
@@ -1955,7 +1949,7 @@ public class ScanService extends AccessibilityService {
             try {
                 Meters.Row r = Meters.find(subKey);
                 if (r != null && !r.extra && r.status != Meters.SENT) {
-                    String n = AutoRules.keepMaybeSent(r, "index " + r.newIdx + " non confirme: " + msg);
+                    String n = AutoRules.keepMaybeSent(r, "index " + subValue + " non confirme: " + msg);
                     if (nameGuess.contains(subKey)) n = n + " | " + AutoRules.OTHER_SCREEN + " (" + subKey + ")";
                     r.status = Meters.ERROR;
                     r.note = n;
@@ -1991,6 +1985,9 @@ public class ScanService extends AccessibilityService {
             }
             final String prevIdx = r.newIdx;
             r.newIdx = subValue;
+            r.readAt = "";   // valeur enregistree: nouvelle heure de releve (comme avant, quand la saisie etait copiee)
+            shPendRow = null;
+            shPendVal = "";
             addWitness(r, subValue);
             lastSentKey = subKey;
             try {
@@ -6687,7 +6684,7 @@ public class ScanService extends AccessibilityService {
                 if (holdNow) note = note.isEmpty() ? "! valider a la main" : note + " | ! valider a la main";
                 int oflag = 0;
                 try {
-                    String ds = r.oldIdx.replaceAll("\\D", ""), dn = r.newIdx.replaceAll("\\D", "");
+                    String ds = r.oldIdx.replaceAll("\\D", ""), dn = newShown(r).replaceAll("\\D", "");
                     if (!ds.isEmpty() && !dn.isEmpty() && ds.length() < 12 && dn.length() < 12) {
                         long ov = Long.parseLong(ds), nv = Long.parseLong(dn);
                         if (nv < ov) {
@@ -6703,13 +6700,13 @@ public class ScanService extends AccessibilityService {
                 }
                 k.setOldFlag(oflag);
                 try {
-                    boolean typed = r.newIdx != null && !r.newIdx.trim().isEmpty();
+                    boolean typed = newShown(r) != null && !newShown(r).trim().isEmpty();
                     long ex = (!typed && r.status != Meters.SENT) ? Smart.expectedLoose(r) : -1;
                     FloatCards.updateExpected(ex >= 0 ? (Smart.expectedWeak(r) ? "~" : "") + ex
                             : (typed || r.status == Meters.SENT ? "" : "?"));
                 } catch (Throwable ignored) {
                 }
-                k.setStripData(name, r.oldIdx, r.newIdx, r.status == Meters.SUSPECT, note);
+                k.setStripData(name, r.oldIdx, newShown(r), r.status == Meters.SUSPECT, note);
             } else if (!shown.isEmpty()) {
                 FloatCards.updateExpected("");
                 k.setOldFlag(0);
@@ -6806,6 +6803,13 @@ public class ScanService extends AccessibilityService {
     private String shKey = "";
     private String shBase = "";
     private String shLast = "";
+    /** Index tape mais pas encore envoye: sert au bandeau, jamais ecrit dans le tableau. */
+    private Meters.Row shPendRow = null;
+    private String shPendVal = "";
+
+    private String newShown(Meters.Row r) {
+        return r == shPendRow && shPendRow != null && !shPendVal.isEmpty() && (r.newIdx == null || r.newIdx.isEmpty()) ? shPendVal : r.newIdx;
+    }
 
     /**
      * Surveille le champ "nouvel index" de l'application d'origine. Chaque valeur tapee (a la main,
@@ -6838,9 +6842,15 @@ public class ScanService extends AccessibilityService {
                 String id = readMeterId(root);
                 if (id.isEmpty()) return;
                 if (!id.equals(shKey)) {
+                    shPendRow = null;
+                    shPendVal = "";
                     shKey = id;
                     shBase = txt;
                     shLast = "";
+                }
+                if (txt.isEmpty()) {
+                    shPendRow = null;
+                    shPendVal = "";
                 }
                 if (txt.isEmpty() || !txt.matches("\\d{1,9}")) return;
                 if (txt.equals(shLast)) return;
@@ -6848,19 +6858,11 @@ public class ScanService extends AccessibilityService {
                 shLast = txt;
                 ensureLoaded(ScanService.this);
                 Meters.Row r = lookupRow(root, id);
-                if (r == null) {
-                    String label = meterLabel(root);
-                    int i = label.indexOf(':');
-                    String shown = i >= 0 ? label.substring(i + 1).trim() : label;
-                    r = Meters.addExtra(shown.isEmpty() ? id : shown, id);
-                }
-                if (txt.equals(r.newIdx)) return;
-                r.newIdx = txt;
-                r.readAt = "";   // valeur modifiee: nouvelle heure de releve
-                if (!r.extra && r.status != Meters.UNLISTED) setLastEntered(r);
-                if (r.status != Meters.SENT) r.note = AutoRules.keepMaybeSent(r, "saisi: " + txt + " (a confirmer)");
-                saveTable(ScanService.this);
-                log("SAISIE notee: " + id + " = " + txt);
+                if (r == null || txt.equals(r.newIdx)) return;
+                // la valeur est seulement retenue en memoire (alerte et bandeau): elle entre dans le tableau a la fin de l'envoi
+                shPendRow = r;
+                shPendVal = txt;
+                log("SAISIE vue (pas encore enregistree): " + id + " = " + txt);
             } catch (Throwable ignored) {
             } finally {
                 long d = SystemClock.uptimeMillis() - st;
