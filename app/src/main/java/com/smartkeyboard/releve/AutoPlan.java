@@ -365,4 +365,14 @@ final class AutoPlan {
                       boolean noRetry) {
         return after(sameMeter, shownAlreadyDone, retries, irreversible);   // plus de cas "sans nouvel essai"
     }
+
+    /** 31/12: les glissades "a l'aveugle" vers un compteur proche sont supprimees (retour a la logique de novembre). */
+    static boolean useNearSwipes() {
+        return false;
+    }
+
+    /** Apres un detour (recherche a la main dans la meme tournee), le suivi repart de la position conservee. */
+    static <T> T followBase(boolean detour, T kept, T entered) {
+        return detour && kept != null ? kept : entered;
+    }
 }

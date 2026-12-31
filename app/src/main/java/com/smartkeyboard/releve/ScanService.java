@@ -861,7 +861,14 @@ public class ScanService extends AccessibilityService {
             if (cur.isEmpty()) return false;
             int hops = hopsTo(cur, key);
             // chemin connu: glissades enchainees; sinon, proche dans la base: pas a pas; sinon recherche
-            if (hops == 0) return followDb && AutoPlan.nearSwipes(followMode) && startNear(cur, key);
+            if (hops == 0) {
+                // 31/12: plus de glissades a l'aveugle (7 glissades perdues dans le journal du 30/12): chemin non appris = recherche directe
+                if (!AutoPlan.useNearSwipes()) {
+                    log("ALLER: chemin non appris " + cur + " > " + key + ", recherche directe");
+                    return false;
+                }
+                return followDb && AutoPlan.nearSwipes(followMode) && startNear(cur, key);
+            }
             swipeFrom = cur;
             boolean ok = swipe(true);
             log("ALLER: " + hops + " glissade(s) " + cur + " > " + key + " (" + ok + ")");
@@ -1994,12 +2001,14 @@ public class ScanService extends AccessibilityService {
                 getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("lastSent", subKey).apply();
             } catch (Exception ignored) {
             }
+            Meters.Row followBase = r;
             if (!r.extra && r.status != Meters.UNLISTED) {
                 // compteur cherche a la main dans la meme tournee que la position suivie = simple detour:
                 // la position dans l'ordre de la base ne bouge pas (on revient ensuite au compteur attendu)
                 Meters.Row pos = lastRow();
                 boolean detour = userSearch && pos != null && pos != r
                         && Meters.tourneeOf(pos).equals(Meters.tourneeOf(r)) && !Meters.tourneeOf(r).isEmpty();
+                followBase = AutoPlan.followBase(detour, pos, r);
                 if (detour) log("SUIVI: detour sur " + r.key + ", position conservee apres " + pos.key);
                 else setLastEntered(r);
             }
@@ -2014,7 +2023,8 @@ public class ScanService extends AccessibilityService {
             if (following && followDb && !autoRunning) {
                 followTries = 0;
                 handler.removeCallbacks(followCheck);
-                predictNext(r);
+                if (!r.extra) r.status = Meters.SENT;   // le compteur envoye ne doit jamais redevenir "suivant"
+                predictNext(followBase);
             }
             if (!r.extra) {
                 r.status = Meters.SENT;
