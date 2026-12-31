@@ -64,7 +64,7 @@ public class KeyboardService extends InputMethodService {
     // Bandeau (compteur + ancien index) au-dessus du clavier
     public static boolean stripOn = true;
     public static boolean showOld = true, showNew = true, showNum = true;
-    private LinearLayout strip, stripBox, stTop, stBar;
+    private LinearLayout strip, stripBox, stTop, stBar, cCamTop;
     private View stDot, stFill, stRest;
     private TextView stTour, stCount;
     private TextView stMsg;
@@ -474,6 +474,21 @@ public class KeyboardService extends InputMethodService {
         bl0.rightMargin = dp(8);
         stTop.addView(stBar, bl0);
         stTop.addView(stCount, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // meme icone appareil photo, sur la ligne d'etat: utilisee seulement quand les cartes sont flottantes
+        cCamTop = new LinearLayout(this);
+        cCamTop.setGravity(Gravity.CENTER);
+        GradientDrawable cgt = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFFFFA726, 0xFFF57C00});
+        cgt.setCornerRadius(dp(15));
+        cCamTop.setBackground(cgt);
+        cCamTop.addView(new OptUi.Icon(this, OptUi.CAMERA, 0xFFFFFFFF), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        cCamTop.setOnClickListener(v -> {
+            if (ScanService.instance != null) ScanService.instance.openCameraNow();
+        });
+        cCamTop.setVisibility(View.GONE);
+        LinearLayout.LayoutParams ctl = new LinearLayout.LayoutParams(dp(30), dp(30));
+        ctl.leftMargin = dp(6);
+        stTop.addView(cCamTop, ctl);
         stTop.setOnClickListener(v -> {
             if (!dAlert.isEmpty()) gotoAlertMeter();
             // l'analyse de consommation s'ouvre depuis le tableau seulement (demande de l'utilisateur)
@@ -824,6 +839,32 @@ public class KeyboardService extends InputMethodService {
             tNewV.setText(dNew.isEmpty() ? "-" : dNew);
             fitSide(tNewV, dNew.isEmpty() ? "-" : dNew, newW);
             renderTop(alert, cam);
+            // cartes toutes flottantes: la ligne d'etat descend a leur place et porte l'icone photo; sinon tout reste comme avant
+            boolean cardsShown = cOld.getVisibility() == View.VISIBLE || cNum.getVisibility() == View.VISIBLE
+                    || cNew.getVisibility() == View.VISIBLE;
+            boolean topCam = cam && !cardsShown;
+            if (cCam != null && topCam) cCam.setVisibility(View.GONE);
+            if (cCamTop != null) {
+                boolean wasTop = cCamTop.getVisibility() == View.VISIBLE;
+                cCamTop.setVisibility(topCam ? View.VISIBLE : View.GONE);
+                if (stTop != null) {
+                    ViewGroup.LayoutParams tl = stTop.getLayoutParams();
+                    int h = topCam ? dp(34) : dp(STRIP_TOP_DP);
+                    if (tl != null && tl.height != h) {
+                        tl.height = h;
+                        stTop.setLayoutParams(tl);
+                    }
+                }
+                if (topCam && !wasTop) {
+                    android.animation.ObjectAnimator pulse2 = android.animation.ObjectAnimator.ofFloat(
+                            cCamTop, "alpha", 1f, 0.55f, 1f);
+                    pulse2.setDuration(900);
+                    pulse2.setRepeatCount(3);
+                    pulse2.start();
+                } else if (!topCam) {
+                    cCamTop.setAlpha(1f);
+                }
+            }
             // cartes toutes flottantes: plus de rangee grise vide au-dessus des touches
             boolean tiles = cOld.getVisibility() == View.VISIBLE || cNum.getVisibility() == View.VISIBLE
                     || cNew.getVisibility() == View.VISIBLE || (cCam != null && cCam.getVisibility() == View.VISIBLE);
