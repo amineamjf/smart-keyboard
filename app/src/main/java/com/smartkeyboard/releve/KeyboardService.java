@@ -754,6 +754,8 @@ public class KeyboardService extends InputMethodService {
                 stMsg.setTextColor(T_VAL);
                 stMsg.setText(flash ? flashMsg : (stripText.isEmpty() ? "-" : stripText));
                 stopGlow();
+                strip.setVisibility(View.VISIBLE);
+                if (stripBox != null) stripBox.setVisibility(View.VISIBLE);
                 return;
             }
             stMsg.setVisibility(View.GONE);
@@ -822,6 +824,13 @@ public class KeyboardService extends InputMethodService {
             tNewV.setText(dNew.isEmpty() ? "-" : dNew);
             fitSide(tNewV, dNew.isEmpty() ? "-" : dNew, newW);
             renderTop(alert, cam);
+            // cartes toutes flottantes: plus de rangee grise vide au-dessus des touches
+            boolean tiles = cOld.getVisibility() == View.VISIBLE || cNum.getVisibility() == View.VISIBLE
+                    || cNew.getVisibility() == View.VISIBLE || (cCam != null && cCam.getVisibility() == View.VISIBLE);
+            strip.setVisibility(tiles ? View.VISIBLE : View.GONE);
+            if (stripBox != null) {
+                stripBox.setVisibility(tiles || (stTop != null && stTop.getVisibility() == View.VISIBLE) ? View.VISIBLE : View.GONE);
+            }
             FloatCards.update(dOld, dNew, oldFlag, dSus);
             FloatCards.updateNum(alert && !flash ? dAlert : dNum, alert && !flash);
         } catch (Throwable t) {
